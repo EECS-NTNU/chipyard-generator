@@ -1,0 +1,89 @@
+name: Release Presolve
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-presolve
+  cancel-in-progress: false
+
+jobs:
+  check-branch:
+    name: Check release branch
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require main
+        shell: bash
+        run: |
+          if [[ $GITHUB_REF != refs/heads/main ]]; then
+            echo 'Run Release Presolve from the main branch.' >&2
+            exit 1
+          fi
+
+  full-ci:
+    name: Full CI
+    needs: check-branch
+    uses: ./.github/workflows/ci.yml
+    with:
+      job: all
+
+  draft-release:
+    name: Package and draft release
+    needs: full-ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: step-security/setup-sbt@v1
+
+      - name: Build release archive
+        run: sbt -batch cli/dist
+
+      - name: Create GitHub release draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cli/target/stage/presolve --version)
+          tag="v$version"
+          archive="cli/target/presolve-$version.tar.gz"
+          [[ $version =~ ^[0-9A-Za-z][0-9A-Za-z.+_-]*$ ]]
+          git check-ref-format "refs/tags/$tag"
+          test -s "$archive"
+
+          existing_release=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq ".[] | select(.tag_name == \"$tag\") | .id")
+          if [[ -n $existing_release ]]; then
+            echo "A draft or published release already exists for $tag." >&2
+            exit 1
+          fi
+
+          tag_object=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" \
+            --jq ".[] | select(.ref == \"refs/tags/$tag\") | .object")
+          while [[ -n $tag_object && $(jq -r '.type' <<< "$tag_object") == tag ]]; do
+            tag_sha=$(jq -r '.sha' <<< "$tag_object")
+            tag_object=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag_sha" --jq '.object')
+          done
+          if [[ -n $tag_object && $(jq -r '.sha' <<< "$tag_object") != "$GITHUB_SHA" ]]; then
+            echo "Tag $tag already points to a different object than the tested commit $GITHUB_SHA." >&2
+            exit 1
+          fi
+
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh release create "$tag" "$archive" --repo "$GITHUB_REPOSITORY" \
+            --draft --target "$GITHUB_SHA" --title "Presolve $version" \
+            --generate-notes --notes "Full CI passed for commit $GITHUB_SHA. [CI run]($run_url)."

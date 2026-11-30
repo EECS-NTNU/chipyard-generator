@@ -21,6 +21,12 @@ on:
           - generator-aliases
           - generator-simulation
           - rtl-integration
+  workflow_call:
+    inputs:
+      job:
+        description: Job or acceptance suite to run
+        type: string
+        default: all
 
 permissions:
   contents: read
@@ -28,7 +34,7 @@ permissions:
 jobs:
   workspace-checks:
     name: Resolver and workspace checks
-    if: github.event_name != 'workflow_dispatch' || inputs.job == 'all' || inputs.job == 'workspace-checks'
+    if: inputs.job == '' || inputs.job == 'all' || inputs.job == 'workspace-checks'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
 
@@ -80,7 +86,7 @@ jobs:
 
   hardware-acceptance:
     name: ${{ matrix.suite }} acceptance tests
-    if: github.event_name == 'workflow_dispatch' && inputs.job != 'workspace-checks'
+    if: inputs.job != '' && inputs.job != 'workspace-checks'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     strategy:

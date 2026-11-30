@@ -55,7 +55,9 @@ Use `presolve compile baseline` to generate RTL only. `elaborate` and `simulate`
 
 ### Build and install a Presolve release
 
-From the Chipyard Generator checkout, run `sbt cli/dist` with `tar` on your PATH. Share the resulting `cli/target/presolve-<version>.tar.gz`. It contains the launcher, its JVM libraries, and the matching sbt plugin and resolver.
+To prepare a GitHub release, update the version in `build.sbt` on `main`, then select **Actions → Release Presolve → Run workflow** on `main`. The workflow runs full CI on the selected commit and creates a draft tagged `v<version>` with its archive after all checks pass. Review the draft in **Releases** and select **Publish release** when ready.
+
+To package locally, run `sbt cli/dist` from the Chipyard Generator checkout with `tar` on your PATH. The resulting `cli/target/presolve-<version>.tar.gz` contains the launcher, its JVM libraries, and the matching sbt plugin and resolver.
 
 On the destination machine, set `archive` to the release archive, then extract it and run its installer.
 
