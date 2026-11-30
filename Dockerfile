@@ -8,12 +8,6 @@ RUN apt-get update \
     && tar -xzf /tmp/sbt.tgz -C /opt \
     && rm /tmp/sbt.tgz
 
-FROM mcr.microsoft.com/devcontainers/java:17-bookworm AS dev
-USER root
-COPY --from=sbt-dist /opt/sbt /opt/sbt
-ENV PATH="/opt/sbt/bin:${PATH}"
-USER vscode
-
 FROM sbt-dist AS generator-build
 WORKDIR /build
 ENV PATH="/opt/sbt/bin:${PATH}"
@@ -50,6 +44,20 @@ RUN git init \
     && .conda-env/bin/java -version 2>&1 | grep -E 'version "20[."]' \
     && .conda-env/bin/verilator --version | grep -E '^Verilator 5\.022([[:space:]]|$)' \
     && .conda-env/riscv-tools/bin/firtool --version | grep -E 'CIRCT firtool-1\.75\.0([[:space:]]|$)'
+
+FROM mcr.microsoft.com/devcontainers/java:17-bookworm AS dev
+USER root
+COPY --from=sbt-dist /opt/sbt /opt/sbt
+COPY --from=generator-build /build/cli/target/stage/ /opt/presolve/
+COPY --from=generator-build --chown=vscode:vscode /root/.ivy2/local/ /home/vscode/.ivy2/local/
+COPY --from=chipyard-toolchain /opt/chipyard/.conda-env/ /opt/chipyard/.conda-env/
+ENV PATH="/opt/presolve:/opt/sbt/bin:${PATH}" \
+    CHIPYARD_TOOLCHAIN_PREFIX=/opt/chipyard/.conda-env
+RUN chmod a+x /opt/presolve/presolve
+USER vscode
+RUN presolve --help > /dev/null \
+    && "$CHIPYARD_TOOLCHAIN_PREFIX/bin/java" -version \
+    && "$CHIPYARD_TOOLCHAIN_PREFIX/riscv-tools/bin/firtool" --version
 
 FROM chipyard-conda AS acceptance-ci
 RUN apt-get update \

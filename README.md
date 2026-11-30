@@ -72,7 +72,7 @@ Install a JDK (11 or newer) before running the installer. The installer needs no
 
 ## Develop Chipyard Generator in VS Code
 
-Open this checkout with VS Code and run **Dev Containers: Reopen in Container**. The [development config](.devcontainer/devcontainer.json) mounts the checkout for editing and provides JDK 17, sbt, Git, and Scala Metals. Run `bash cli/setup.sh` inside the container if you want to set up `presolve` and configure a Chipyard toolchain.
+Open this checkout with VS Code and run **Dev Containers: Reopen in Container**. On Linux x86-64, the image build installs Presolve, its matching sbt plugin, and the pinned Chipyard toolchain. The [development config](.devcontainer/devcontainer.json) mounts the checkout for editing and provides JDK 17, sbt, Git, and Scala Metals. Run `presolve --help` in the integrated terminal as soon as it opens. If the container already exists, run **Dev Containers: Rebuild Container** to pick up the image changes.
 
 Docker uses the default backend. On the cluster, connect using Remote SSH and set `dev.containers.dockerPath` in the remote VS Code settings to the absolute path of [`containers/podman`](containers/podman) in this checkout. The wrapper uses node-local temporary storage and Podman's `keep-id` mapping so VS Code can write to the mounted checkout. Podman's image storage also belongs on node-local storage when your home directory is on Lustre. [VS Code backend settings](https://code.visualstudio.com/remote/advancedcontainers/docker-options#podman) · [Podman UID mapping](https://docs.podman.io/en/stable/markdown/podman-run.1.html#userns-mode) · [Podman storage](https://docs.podman.io/en/stable/markdown/podman.1.html#note-unsupported-file-systems-in-rootless-mode)
 
