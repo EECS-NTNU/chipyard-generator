@@ -25,6 +25,42 @@ confirm() {
     read -r -p "$1 [y/N] " answer && [[ $answer == [yY] || $answer == [yY][eE][sS] ]]
 }
 
+shell_startup_file() {
+    local shell=${SHELL:-} zshrc="${ZDOTDIR:-$HOME}/.zshrc"
+    case ${shell##*/} in
+        bash) printf '%s\n' "$HOME/.bashrc" ;;
+        zsh) printf '%s\n' "$zshrc" ;;
+        *)
+            if [[ -f $HOME/.bashrc ]]; then
+                printf '%s\n' "$HOME/.bashrc"
+            elif [[ -f $zshrc ]]; then
+                printf '%s\n' "$zshrc"
+            else
+                return 1
+            fi
+            ;;
+    esac
+}
+
+configure_shell_startup() {
+    local startup entry
+    startup=$(shell_startup_file) || {
+        printf 'No Bash or Zsh startup file found. Use the activation command below.\n' >&2
+        return
+    }
+    printf -v entry 'if [ -r %q ]; then . %q; fi # Presolve' "$activation" "$activation"
+    if [[ -f $startup && -r $startup ]] && grep -Fqx -- "$entry" "$startup"; then
+        printf 'Presolve activation is already configured in %s.\n' "$startup"
+        return
+    fi
+    if [[ ( ! -e $startup && ! -L $startup ) || ( -f $startup && -r $startup ) ]] &&
+        printf '\n%s\n' "$entry" >> "$startup"; then
+        printf 'Configured Presolve activation in %s.\n' "$startup"
+    else
+        printf 'Could not configure %s. Use the activation command below.\n' "$startup" >&2
+    fi
+}
+
 check_toolchain() {
     local prefix=$1 executable version
     if [[ ! $prefix =~ ^[A-Za-z0-9_./+@-]+$ ]]; then
@@ -237,12 +273,13 @@ done
 activation_tmp=$(mktemp "$activation.XXXXXX")
 trap 'rm -f -- "$activation_tmp"' EXIT
 {
-    printf 'export PATH=%q:"$PATH"\n' "$stage"
+    printf 'case ":${PATH-}:" in\n    *:%q:*) ;;\n    *) export PATH=%q${PATH:+:"$PATH"} ;;\nesac\n' "$stage" "$stage"
     if [[ -n $toolchain ]]; then
         printf 'export CHIPYARD_TOOLCHAIN_PREFIX=%q\n' "$toolchain"
     fi
 } > "$activation_tmp"
 mv -f -- "$activation_tmp" "$activation"
+configure_shell_startup
 if [[ -n $toolchain ]]; then
     printf 'Using Chipyard toolchain at %s.\n' "$toolchain"
 else

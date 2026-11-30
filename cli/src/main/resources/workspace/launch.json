@@ -1,0 +1,31 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Presolve: Debug Verilator simulator",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${input:simulator}",
+      "args": ["+permissive", "+verilator+seed+1", "+max-cycles=10000000", "+permissive-off", "${input:elf}"],
+      "cwd": "${workspaceFolder}",
+      "stopAtEntry": true,
+      "externalConsole": false,
+      "MIMode": "gdb",
+      "miDebuggerPath": "/usr/bin/gdb",
+      "setupCommands": [{ "text": "set disable-randomization off" }]
+    }
+  ],
+  "inputs": [
+    {
+      "id": "simulator",
+      "type": "promptString",
+      "description": "Absolute path printed by the Presolve debug build"
+    },
+    {
+      "id": "elf",
+      "type": "promptString",
+      "description": "RISC-V ELF path (absolute or relative to the workspace)",
+      "default": "./program.elf"
+    }
+  ]
+}

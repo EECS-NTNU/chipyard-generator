@@ -25,6 +25,12 @@ private object WorkspaceTemplate {
 
   lazy val pluginVersion: String = buildMetadata.getProperty("version")
 
+  private def editorTemplate(name: String): String = {
+    val source = Source.fromResource(s"workspace/$name")(scala.io.Codec.UTF8)
+    try source.mkString
+    finally source.close()
+  }
+
   /** Creates a workspace in a new directory and removes its generated files if scaffolding fails. */
   def create(workspace: Path): Unit = {
     val name = Option(workspace.getFileName).map(_.toString).getOrElse("")
@@ -35,12 +41,16 @@ private object WorkspaceTemplate {
     val organization = buildMetadata.getProperty("organization")
     val plugin = buildMetadata.getProperty("plugin")
     val sbtVersion = buildMetadata.getProperty("sbt")
+    val devImage = s"ghcr.io/eecs-ntnu/chipyard-generator/presolve-dev:v${pluginVersion.replace('+', '_')}"
     val directories = Vector(
       "project", "src", "src/main", "src/main/scala", s"src/main/scala/$packageName",
       "src/test", "src/test/scala", s"src/test/scala/$packageName",
-      "integrations", "config", "config/baseline"
+      "integrations", "config", "config/baseline", ".devcontainer", ".vscode"
     )
     val files = Vector[(String, String)](
+      ".devcontainer/devcontainer.json" -> editorTemplate("devcontainer.json").replace("@PRESOLVE_DEV_IMAGE@", devImage),
+      ".vscode/tasks.json" -> editorTemplate("tasks.json"),
+      ".vscode/launch.json" -> editorTemplate("launch.json"),
       "build.sbt" ->
         s"""enablePlugins(ChipyardPlugin)
            |
@@ -96,6 +106,26 @@ private object WorkspaceTemplate {
            |Use a RISC-V ELF for simulation. Commit the `hardware.lock` produced by `presolve resolve`.
            |Add project-wide dependencies in `build.sbt` and add experiments under `config/<name>/System.scala`.
            |The baseline elaborates stock Rocket. The starter `Module.scala` is available for custom experiments.
+           |
+           |## Build, run, and debug in VS Code
+           |
+           |Install the Dev Containers extension and choose **Dev Containers: Reopen in Container** on an x86-64 container host.
+           |The image includes Presolve, the matching sbt plugin, the pinned Chipyard toolchain, Conda, and GDB.
+           |For target software, open `presolve software shell`. Run `presolve software setup` first if you need FireMarshal.
+           |
+           |For a Presolve build from source, build the matching image locally before reopening. Run the following from
+           |the Chipyard Generator checkout you used to install Presolve.
+           |
+           |```sh
+           |docker build --target dev -t $devImage .
+           |```
+           |
+           |1. From **Tasks: Run Task**, run **Presolve: Resolve** to create `hardware.lock`.
+           |2. Run **Presolve: Build simulator**. The experiment prompt defaults to `baseline`.
+           |3. Run **Presolve: Run ELF** and enter the path to a RISC-V ELF inside the container.
+           |4. For native simulator debugging, run **Presolve: Build simulator with debug symbols** and copy the
+           |   `Verilator simulator` path printed by the task. Start **Presolve: Debug Verilator simulator** in
+           |   the Run and Debug view, then enter that path and the ELF path. GDB stops at the simulator entry point.
            |""".stripMargin
     )
 

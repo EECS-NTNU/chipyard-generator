@@ -2,6 +2,8 @@
 
 `presolve create-project <directory>` scaffolds a workspace with a starter Chisel module and a stock Rocket experiment named `baseline`. A workspace can hold several experiments, such as a stock BOOM system and a variant with a custom branch target buffer. The experiments share the workspace's dependency declarations and lockfile. [Presolve BTB tutorial](presolve-btb.md)
 
+Open the generated workspace in VS Code and choose **Dev Containers: Reopen in Container** on an x86-64 container host. The container provides Presolve, sbt, the pinned Chipyard toolchain, Conda, and GDB. The generated README explains how to build the image locally for Presolve builds from source and how to use the Resolve, Build, Run, and native Verilator debug configurations.
+
 ## Directory layout
 
 | Path | Purpose |

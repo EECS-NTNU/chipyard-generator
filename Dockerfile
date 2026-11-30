@@ -20,6 +20,13 @@ COPY plugin/src/main/ plugin/src/main/
 COPY resolver/src/main/ resolver/src/main/
 RUN sbt -batch publishLocal cli/stage
 
+FROM generator-build AS workspace-ci
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
+COPY resolver/src/test/ resolver/src/test/
+ENV PATH="/build/cli/target/stage:${PATH}"
+
 FROM sbt-dist AS chipyard-conda
 ARG MINIFORGE_VERSION=25.3.1-0
 RUN test "$(uname -m)" = x86_64 \
@@ -45,19 +52,33 @@ RUN git init \
     && .conda-env/bin/verilator --version | grep -E '^Verilator 5\.022([[:space:]]|$)' \
     && .conda-env/riscv-tools/bin/firtool --version | grep -E 'CIRCT firtool-1\.75\.0([[:space:]]|$)'
 
+FROM chipyard-toolchain AS chipyard-dev-checkout
+RUN git clone --depth=1 file:///opt/chipyard /tmp/chipyard-checkout \
+    && git -C /tmp/chipyard-checkout remote set-url origin "$(git remote get-url origin)"
+
 FROM mcr.microsoft.com/devcontainers/java:17-bookworm AS dev
 USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends g++ gdb git guestmount make openssh-client \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=sbt-dist /opt/sbt /opt/sbt
 COPY --from=generator-build /build/cli/target/stage/ /opt/presolve/
 COPY --from=generator-build --chown=vscode:vscode /root/.ivy2/local/ /home/vscode/.ivy2/local/
+COPY --from=chipyard-conda /opt/miniforge/ /opt/miniforge/
 COPY --from=chipyard-toolchain /opt/chipyard/.conda-env/ /opt/chipyard/.conda-env/
-ENV PATH="/opt/presolve:/opt/sbt/bin:${PATH}" \
-    CHIPYARD_TOOLCHAIN_PREFIX=/opt/chipyard/.conda-env
+COPY --from=chipyard-dev-checkout --chown=vscode:vscode /tmp/chipyard-checkout/ /home/vscode/chipyard/
+ENV PATH="/opt/presolve:/opt/sbt/bin:/opt/miniforge/bin:${PATH}" \
+    CONDA_EXE=/opt/miniforge/bin/conda \
+    CHIPYARD_TOOLCHAIN_PREFIX=/home/vscode/chipyard/.conda-env
 RUN chmod a+x /opt/presolve/presolve
 USER vscode
-RUN presolve --help > /dev/null \
-    && "$CHIPYARD_TOOLCHAIN_PREFIX/bin/java" -version \
-    && "$CHIPYARD_TOOLCHAIN_PREFIX/riscv-tools/bin/firtool" --version
+# Keep the Conda installation at its original prefix and the FireMarshal checkout writable.
+RUN ln -s /opt/chipyard/.conda-env "$CHIPYARD_TOOLCHAIN_PREFIX" \
+    && presolve --help > /dev/null \
+    && git -C /home/vscode/chipyard rev-parse --verify HEAD \
+    && gdb --version \
+    && bash -c 'source /opt/miniforge/etc/profile.d/conda.sh && conda activate "$CHIPYARD_TOOLCHAIN_PREFIX" \
+        && java -version && verilator --version && "$CONDA_PREFIX/riscv-tools/bin/firtool" --version'
 
 FROM chipyard-conda AS acceptance-ci
 RUN apt-get update \

@@ -23,7 +23,7 @@ Choose `e` at the toolchain prompt and enter the absolute path to your toolchain
 
 ### Activate Presolve and check setup
 
-For either path, look for `Using Chipyard toolchain at ...` in the setup output. Answer `n` when setup asks to create a workspace so you can create it explicitly in the next step. Then activate Presolve in the same shell.
+For either path, look for `Using Chipyard toolchain at ...` in the setup output. Answer `n` when setup asks to create a workspace so you can create it explicitly in the next step. Setup configures new Bash or Zsh terminals to activate Presolve automatically. Run the following in your current terminal from the checkout.
 
 ```bash
 source cli/target/presolve-env.sh

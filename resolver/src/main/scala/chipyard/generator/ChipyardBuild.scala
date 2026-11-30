@@ -70,7 +70,6 @@ object ChipyardBuild {
       Files.move(staging, destination, StandardCopyOption.ATOMIC_MOVE) -> inputs
     }
 
-    val settings = makeEnvironment(directory, sourceCache, jobs, environment)
     val checkout = directory.resolve("chipyard")
     val firtool = toolchainRoot.resolve("riscv-tools/bin/firtool")
     val simulator = SimulatorBuild(directory, prepared.packageName, toolchainRoot)
@@ -85,8 +84,13 @@ object ChipyardBuild {
 
     info(s"Generated Chipyard build: $directory")
     val workingDirectory = if (standalone) checkout else directory.resolve(simulatorDirectory)
-    val exited = Process(withoutEnvironment(inheritedBuildOverrides) ++ command, workingDirectory.toFile, settings: _*)
-      .!(ProcessLogger(info, warn))
+    // sbt places its boot socket under java.io.tmpdir, where Unix socket paths must stay short.
+    val javaTemp = Files.createTempDirectory(Paths.get("/tmp"), "presolve-")
+    val exited = try {
+      val settings = makeEnvironment(directory, sourceCache, javaTemp, jobs, environment)
+      Process(withoutEnvironment(inheritedBuildOverrides) ++ command, workingDirectory.toFile, settings: _*)
+        .!(ProcessLogger(info, warn))
+    } finally FilesSupport.deleteTree(javaTemp)
     if (exited != 0)
       throw new ResolutionException(s"Chipyard ${experiment.getOrElse("standalone")} failed with exit status $exited. Generated build: $directory")
     val report = directory.resolve(simulatorDirectory).resolve(parameterArtifact)
@@ -494,7 +498,7 @@ object ChipyardBuild {
     actual.toVector.sortBy(_._1)
   }
 
-  private def makeEnvironment(run: Path, cache: Path, jobs: Int,
+  private def makeEnvironment(run: Path, cache: Path, javaTemp: Path, jobs: Int,
       environment: Vector[(String, String)]): Vector[(String, String)] = {
     val repos = run.resolve("repositories")
     val contents =
@@ -504,12 +508,11 @@ object ChipyardBuild {
         |sbt-plugin-releases: https://repo.scala-sbt.org/scalasbt/sbt-plugin-releases/, [organization]/[module]/(scala_[scalaVersion]/)(sbt_[sbtVersion]/)[revision]/[type]s/[artifact](-[classifier]).[ext]
         |""".stripMargin
     Files.write(repos, contents.getBytes(UTF_8))
-    Files.createDirectories(run.resolve("java-tmp"))
     Files.createDirectories(run.resolve("ivy2/local"))
     environment ++ Vector(
       "SBT_OPTS" -> sbtOptions(run, cache).mkString(" "),
       "COURSIER_CACHE" -> cache.resolve("scala-artifacts").toString,
-      "JAVA_TOOL_OPTIONS" -> s"-Xmx14G -Xss8M -XX:ActiveProcessorCount=$jobs -Djava.io.tmpdir=$run/java-tmp"
+      "JAVA_TOOL_OPTIONS" -> s"-Xmx14G -Xss8M -XX:ActiveProcessorCount=$jobs -Djava.io.tmpdir=$javaTemp"
     )
   }
 

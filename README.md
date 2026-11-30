@@ -16,8 +16,9 @@ Run the guided setup from the Chipyard Generator checkout.
 
 ```sh
 bash cli/setup.sh
-source cli/target/presolve-env.sh
 ```
+
+Setup configures new Bash or Zsh terminals to source `cli/target/presolve-env.sh`. For the terminal you ran setup in, run `source cli/target/presolve-env.sh` from the checkout or use the absolute command printed by setup. This adds `presolve` to `PATH` and exports `CHIPYARD_TOOLCHAIN_PREFIX` if setup selected a toolchain.
 
 Setup checks Git, JDK 11+, and sbt, publishes the plugin locally, and prepares the launcher. You can use an existing Chipyard toolchain, install one with Conda on Linux x86-64, or configure it later. The installer downloads the pinned upstream checkout and puts its Conda environment under the checkout directory you select. Setup also offers to create and resolve a first workspace.
 
@@ -55,7 +56,7 @@ Use `presolve compile baseline` to generate RTL only. `elaborate` and `simulate`
 
 ### Build and install a Presolve release
 
-To prepare a GitHub release, update the version in `build.sbt` on `main`, then select **Actions → Release Presolve → Run workflow** on `main`. The workflow runs full CI on the selected commit and creates a draft tagged `v<version>` with its archive after all checks pass. Review the draft in **Releases** and select **Publish release** when ready.
+To prepare a GitHub release, update the version in `build.sbt` on `main`, then select **Actions → Release Presolve → Run workflow** on `main`. After full CI passes, the workflow publishes the matching `presolve-dev` image to GitHub Container Registry and creates a draft tagged `v<version>` with its archive. On the first release that publishes the image, set the package visibility to public if users should be able to pull it anonymously. Review the draft in **Releases** and select **Publish release** when ready. [GitHub Packages visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
 
 To package locally, run `sbt cli/dist` from the Chipyard Generator checkout with `tar` on your PATH. The resulting `cli/target/presolve-<version>.tar.gz` contains the launcher, its JVM libraries, and the matching sbt plugin and resolver.
 
