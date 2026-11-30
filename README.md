@@ -23,6 +23,8 @@ Setup checks Git, JDK 11+, and sbt, publishes the plugin locally, and prepares t
 
 If setup finds a pinned checkout with a missing or unusable `.conda-env`, choose `r` to repair, `f` to remove it and reinstall in place, or `s` to skip. Repair reruns Chipyard setup and keeps any Conda backup until validation succeeds. Fresh install asks for confirmation and fetches the pinned sources before removing the checkout and its contents.
 
+Guided setup skips Chipyard's bulk hardware submodule checkout. The upstream toolchain installer still fetches its own inputs, including Gemmini's Spike extension, into the separate toolchain checkout.
+
 For manual setup, run the sbt tasks directly.
 
 ```sh
@@ -151,7 +153,9 @@ hardwareDependencies := Seq(
 )
 ```
 
-Leave `chipyardVersion` unset for a platform-independent workspace. The bundled Chipyard recipe records the upstream toolchain configuration and the submodule checkouts needed by the stock build. After upgrading from the resolution-only recipe, run `sbt hardwareResolve` to record the additional platform pins.
+Leave `chipyardVersion` unset for a platform-independent workspace. With a pin and `hardwareDependencies := Seq.empty`, the bundled recipe fetches the submodules needed for stock Rocket elaboration and Verilator simulation. `chipyard.config.AbstractConfig` is available through the platform.
+
+Add `Generator.chipyard("gemmini")` to `hardwareDependencies` to enable the pinned Gemmini hardware and use `chipyard.LeanGemminiRocketConfig` in an experiment. The recipe resolves the generator's hardware dependencies at the pinned commits. Unselected submodules remain Git stubs without checked-out sources, including Gemmini's software submodules. Run `sbt hardwareResolve` after changing your selections or upgrading the recipe, then commit the updated `hardware.lock`.
 
 Use `Generator.git(name, url, ref, alias = "...")` for an independent Git dependency. Supply a full 40-character commit ID. An alias identifies a graph node and defaults to the generator name. Use distinct aliases to resolve different revisions. For an independent source with explicit dependency requirements, use `Generator.git(...).requires(otherGenerator)`. A diamond shares a single node when both paths request the same dependency identity and edges.
 

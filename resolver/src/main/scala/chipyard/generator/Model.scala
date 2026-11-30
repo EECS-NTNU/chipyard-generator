@@ -33,7 +33,8 @@ object Generator {
 final case class RecipeProject(
     submodule: String,
     dependencies: Vector[String] = Vector.empty,
-    shared: Boolean = true
+    shared: Boolean = true,
+    sbtProject: Option[String] = None
 )
 
 final case class PlatformRecipe(

@@ -89,7 +89,7 @@ run_chipyard_setup() (
     local checkout=$1 conda_exe=$2
     cd -- "$checkout" &&
         export CONDA_EXE="$conda_exe" PATH="$(dirname -- "$conda_exe"):$PATH" &&
-        ./build-setup.sh riscv-tools --skip-ctags --skip 5 --skip-firesim --skip-marshal --skip-clean
+        ./build-setup.sh riscv-tools --skip-submodules --skip-ctags --skip 5 --skip-firesim --skip-marshal --skip-clean
 )
 
 configure_checkout() {

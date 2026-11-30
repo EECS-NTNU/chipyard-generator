@@ -55,7 +55,8 @@ final class Resolver(cache: GitCache) {
           if (project == platformId) (Some(selected.id), Vector.empty)
           else {
             val definition = selected.projects.getOrElse(project, throw new ResolutionException(
-              s"Recipe ${selected.id} has no Chipyard generator '$project'."))
+              s"Recipe ${selected.id} has no Chipyard generator '$project'. " +
+                s"Supported names: ${selected.projects.keys.toVector.sorted.mkString(", ")}."))
             (Some(s"${selected.id}:$project"), Vector(Generator.chipyard(platformId)) ++
               definition.dependencies.map(name => Generator.chipyard(name)))
           }
@@ -87,7 +88,13 @@ final class Resolver(cache: GitCache) {
         case LocalSource(local) => LocalInputs.resolve(rootDirectory, local)
         case git: GitSource => cache.withSubmodules(cache.get(git))
         case ChipyardSource(`platformId`) =>
-          ResolvedGit(platformCheckout, platformSubmodules(platformCheckout, platform.get.buildSubmodules))
+          val recipe = platform.get
+          val selectedSubmodules = requirements.valuesIterator.map(_.generator).collect {
+            case selected @ Generator(_, ChipyardSource(project), _, _)
+                if project != platformId && selected.id == selected.name => recipe.projects(project).submodule
+          }.toVector
+          val paths = (recipe.buildSubmodules ++ selectedSubmodules).distinct
+          ResolvedGit(platformCheckout, platformSubmodules(platformCheckout, paths))
         case ChipyardSource(project) =>
           val selected = platform.get
           val submodulePath = selected.projects(project).submodule

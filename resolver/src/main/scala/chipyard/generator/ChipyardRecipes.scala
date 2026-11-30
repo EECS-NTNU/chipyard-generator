@@ -17,18 +17,18 @@ object ChipyardRecipes {
     ),
     projects = Map(
       "boom" -> RecipeProject("generators/boom", Vector("rocket-chip", "pmu"), shared = false),
-      "rocket-chip" -> RecipeProject("generators/rocket-chip", Vector("hardfloat", "diplomacy", "cde")),
+      "rocket-chip" -> RecipeProject("generators/rocket-chip", Vector("hardfloat", "diplomacy", "cde"),
+        sbtProject = Some("rocketchip")),
       "hardfloat" -> RecipeProject("generators/hardfloat", Vector("firesim")),
       "diplomacy" -> RecipeProject("generators/diplomacy", Vector("cde")),
       "pmu" -> RecipeProject("generators/pmu", Vector("cde", "rocket-chip")),
       "cde" -> RecipeProject("tools/cde"),
-      "firesim" -> RecipeProject("sims/firesim")
+      "firesim" -> RecipeProject("sims/firesim", sbtProject = Some("midas_target_utils")),
+      "gemmini" -> RecipeProject("generators/gemmini", Vector("rocket-chip"))
     ),
     buildSubmodules = Vector(
       "generators/bar-fetchers", "generators/boom", "generators/constellation",
-      "generators/constellation/espresso", "generators/constellation/src/main/resources/csrc/netrace",
-      "generators/diplomacy", "generators/hardfloat", "generators/hardfloat/berkeley-softfloat-3",
-      "generators/hardfloat/berkeley-testfloat-3", "generators/icenet", "generators/pmu",
+      "generators/diplomacy", "generators/hardfloat", "generators/icenet", "generators/pmu",
       "generators/rerocc", "generators/rocket-chip", "generators/rocket-chip-blocks",
       "generators/rocket-chip-inclusive-cache", "generators/shuttle", "generators/testchipip",
       "sims/firesim", "tools/DRAMSim2", "tools/cde", "tools/dsptools", "tools/firrtl2",

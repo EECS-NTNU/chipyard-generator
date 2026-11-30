@@ -111,23 +111,47 @@ object ResolverChecks {
     }
 
     println("Resolves a platform recipe and its transitive submodule at the pinned commit.")
+    val baseRepo = Files.createDirectory(temp.resolve("base.git"))
+    val baseCommit = commit(baseRepo, "default platform input")
     val pinnedRepo = Files.createDirectory(temp.resolve("dependency.git"))
     val pinnedCommit = commit(pinnedRepo, "dependency")
+    val optionalRepo = Files.createDirectory(temp.resolve("optional.git"))
+    val optionalCommit = commit(optionalRepo, "optional generator")
     val platformRepo = Files.createDirectory(temp.resolve("platform.git"))
     commit(platformRepo, "platform")
+    git(platformRepo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", "../base.git", "generators/base")
     git(platformRepo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", "../dependency.git", "generators/core")
+    git(platformRepo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", "../optional.git", "generators/wrapper")
     git(platformRepo, "add", ".")
     git(platformRepo, "commit", "-qm", "pin submodule")
     val platformSource = GitSource(platformRepo.toUri.toString, git(platformRepo, "rev-parse", "HEAD"))
     val recipe = PlatformRecipe("fixture-v1", platformSource, Map("scala" -> "2.13.16"), Map(
       "core" -> RecipeProject("generators/core"),
-      "wrapper" -> RecipeProject("generators/core", Vector("core"), shared = false)
-    ))
+      "wrapper" -> RecipeProject("generators/wrapper", Vector("core"), shared = false)
+    ), buildSubmodules = Vector("generators/base"))
+    def platformGit(graph: Resolution): ResolvedGit =
+      graph.nodes.find(_.id == "chipyard").get.source.asInstanceOf[ResolvedGit]
+
+    val defaults = resolver.resolve(workspace, Nil, Some(recipe))
+    assert(platformGit(defaults).submodules.map(_._1) == Vector("generators/base"))
+    assert(platformGit(defaults).checkout.pins.exists(_.path == "generators/wrapper"))
+    expect("Offline cache miss", "dependency.git") {
+      offline.resolve(workspace, Vector(Generator.chipyard("wrapper")), Some(recipe))
+    }
+
     val platformGraph = resolver.resolve(workspace, Vector(Generator.chipyard("wrapper")), Some(recipe))
     assert(platformGraph.nodes.find(_.id == "wrapper").get.dependencies == Vector("chipyard", "core"))
     assert(platformGraph.nodes.find(_.id == "core").get.source.asInstanceOf[ResolvedGit].checkout.commit == pinnedCommit)
+    assert(platformGit(platformGraph).submodules.map { case (path, source) => path -> source.commit } ==
+      Vector("generators/base" -> baseCommit, "generators/core" -> pinnedCommit, "generators/wrapper" -> optionalCommit))
+    assert(offline.resolve(workspace, Vector(Generator.chipyard("wrapper")), Some(recipe)) == platformGraph)
+    assert(offline.resolve(workspace, Nil, Some(recipe)) == defaults)
+
+    val aliased = resolver.resolve(workspace, Vector(Generator.chipyard("wrapper", alias = "comparison")), Some(recipe))
+    assert(platformGit(aliased).submodules.map(_._1) == Vector("generators/base", "generators/core"))
+    assert(aliased.nodes.find(_.id == "comparison").get.source.asInstanceOf[ResolvedGit].checkout.commit == optionalCommit)
     val direct = cache.withSubmodules(cache.get(platformSource))
-    assert(direct.submodules.map { case (path, source) => path -> source.commit } == Vector("generators/core" -> pinnedCommit))
+    assert(direct.submodules == platformGit(platformGraph).submodules)
 
     println("Rejects a toolchain version that conflicts with the platform recipe.")
     expect("Toolchain conflict for scala") {

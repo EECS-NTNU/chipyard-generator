@@ -16,6 +16,7 @@ on:
           - workspace-checks
           - rocket-reference
           - workspace-builds
+          - chipyard-submodules
           - source-selection
           - generator-aliases
           - generator-simulation
@@ -87,7 +88,7 @@ jobs:
       matrix:
         suite: >-
           ${{ fromJSON(inputs.job == 'all' &&
-          '["rocket-reference","workspace-builds","source-selection","generator-aliases","generator-simulation","rtl-integration"]' ||
+          '["rocket-reference","workspace-builds","chipyard-submodules","source-selection","generator-aliases","generator-simulation","rtl-integration"]' ||
           format('[{0}]', toJSON(inputs.job))) }}
     env:
       ACCEPTANCE_SUITE: ${{ matrix.suite }}

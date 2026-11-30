@@ -17,12 +17,6 @@ object ChipyardBuild {
   private val inheritedBuildOverrides = Vector("USE_CHISEL7", "SBT", "MAKEFILES", "CLASSPATH_CACHE",
     "GENERATOR_CLASSPATH", "TAPEOUT_CLASSPATH", "SUB_PROJECT", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")
   private val standaloneMain = "chipyardgenerator.internal.Standalone"
-  private val builtInProjects = Map(
-    "chipyard" -> "chipyard", "boom" -> "boom", "rocket-chip" -> "rocketchip",
-    "hardfloat" -> "hardfloat", "diplomacy" -> "diplomacy", "pmu" -> "pmu",
-    "cde" -> "cde", "firesim" -> "midas_target_utils"
-  )
-
   private val simulatorDirectory = "chipyard/sims/verilator"
   private val simulatorName = "simulator-chipyard.harness-System"
   private val simulatorMarker = "simulator.ready"
@@ -262,7 +256,7 @@ object ChipyardBuild {
     selection.units.foreach { case (unit, reason) =>
       reason.foreach(by => info(s"Selected ${unit.packageName} via ${by.source}:${by.line} (${by.imported})"))
     }
-    val overlay = sbtProjects(dependencies.activeNodes, external, dependencies.systemDependencies,
+    val overlay = sbtProjects(buildPlatform(resolution), dependencies.activeNodes, external, dependencies.systemDependencies,
       selection.selected, owner, external.map(node => dependencies.projects(node.id)))
     val fingerprint = digest(Seq(lockFingerprint, buildName, entryPackage, overlay,
       LocalInputs.resolve(checkout, generated).fingerprint) ++ versions.map { case (tool, version) => s"$tool=$version" })
@@ -399,13 +393,13 @@ object ChipyardBuild {
       }
   }
 
-  private def sbtProjects(nodes: Vector[ResolvedNode], external: Vector[ResolvedNode], roots: Vector[String],
+  private def sbtProjects(platform: PlatformRecipe, nodes: Vector[ResolvedNode], external: Vector[ResolvedNode], roots: Vector[String],
       selected: Vector[SourceSelection.UnitSource], owner: SourceSelection.Project,
       externalOwners: Vector[SourceSelection.Project]): String = {
     val projects = nodes.map { node =>
       val project = if (isSourceProject(node)) {
         "hardwareSource_" + FilesSupport.sha256(node.id.getBytes(UTF_8)).take(16)
-      } else builtInProjects(node.name)
+      } else platform.projects.get(node.name).flatMap(_.sbtProject).getOrElse(node.name)
       node.id -> project
     }.toMap
 
