@@ -1,6 +1,6 @@
 # Chipyard acceptance tests
 
-Use **Actions → Chipyard Generator CI → Run workflow** to run the suite. The Ubuntu matrix uses the Chipyard source revision pinned by Presolve and the upstream Conda lock that supplies the reference compiler versions. CIRCT's `firtool` executable comes from the release pinned by that Chipyard revision. Matrix jobs run independently and upload their logs and available run manifests.
+Use **Actions → Chipyard Generator CI → Run workflow** and choose an entry from **Job**. The default `all` runs the resolver and workspace checks plus every acceptance suite. Choose `workspace-checks` for the fast checks or select a suite to run it by itself. The Ubuntu matrix uses the Chipyard source revision pinned by Presolve and the upstream Conda lock that supplies the reference compiler versions. CIRCT's `firtool` executable comes from the release pinned by that Chipyard revision. Matrix jobs run independently and upload their logs and available run manifests.
 
 | Suite | Acceptance checks |
 | --- | --- |

@@ -9,6 +9,9 @@ object Presolve {
   private val usage =
     """Usage: presolve <command> [arguments]
       |
+      |Options
+      |  --version                    Show the matching sbt plugin version
+      |
       |Commands
       |  create-project <directory>   Create a workspace with a Rocket baseline
       |  experiments                  List available experiment names
@@ -50,6 +53,9 @@ object Presolve {
   private def run(args: List[String], cwd: Path): Int = args match {
     case Nil | ("-h" | "--help" | "help") :: Nil =>
       print(usage)
+      0
+    case "--version" :: Nil =>
+      println(WorkspaceTemplate.pluginVersion)
       0
     case "create-project" :: directory :: Nil =>
       val workspace = cwd.resolve(directory).normalize()

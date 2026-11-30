@@ -5,6 +5,21 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      job:
+        description: Job or acceptance suite to run
+        type: choice
+        required: true
+        default: all
+        options:
+          - all
+          - workspace-checks
+          - rocket-reference
+          - workspace-builds
+          - source-selection
+          - generator-aliases
+          - generator-simulation
+          - rtl-integration
 
 permissions:
   contents: read
@@ -12,6 +27,7 @@ permissions:
 jobs:
   workspace-checks:
     name: Resolver and workspace checks
+    if: github.event_name != 'workflow_dispatch' || inputs.job == 'all' || inputs.job == 'workspace-checks'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
 
@@ -29,7 +45,7 @@ jobs:
 
       - name: Publish locally and run resolver checks
         run: |
-          sbt -batch publishLocal \
+          sbt -batch publishLocal cli/stage \
             'resolver/Test/runMain chipyard.generator.ResolverChecks' \
             'resolver/Test/runMain chipyard.generator.SourceSelectionChecks' \
             'resolver/Test/runMain chipyard.generator.AliasNamespaceChecks'
@@ -40,6 +56,8 @@ jobs:
           workspaces=$(mktemp -d)
           trap 'rm -rf -- "$workspaces"' EXIT
           export XDG_CACHE_HOME="$workspaces/cache"
+          PRESOLVE_PLUGIN_VERSION=$(cli/target/stage/presolve --version)
+          export PRESOLVE_PLUGIN_VERSION
 
           cp -R fixtures/local fixtures/git "$workspaces/"
           for fixture in local git; do
@@ -61,13 +79,16 @@ jobs:
 
   hardware-acceptance:
     name: ${{ matrix.suite }} acceptance tests
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.job != 'workspace-checks'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
-        suite: [rocket-reference, workspace-builds, source-selection, generator-aliases, generator-simulation, rtl-integration]
+        suite: >-
+          ${{ fromJSON(inputs.job == 'all' &&
+          '["rocket-reference","workspace-builds","source-selection","generator-aliases","generator-simulation","rtl-integration"]' ||
+          format('[{0}]', toJSON(inputs.job))) }}
     env:
       ACCEPTANCE_SUITE: ${{ matrix.suite }}
     steps:
@@ -78,6 +99,7 @@ jobs:
       - name: Prepare the pinned Chipyard toolchain
         shell: bash
         run: |
+          [[ $ACCEPTANCE_SUITE =~ ^[a-z][a-z0-9-]*$ && -f tests/acceptance/$ACCEPTANCE_SUITE.sh ]]
           work="$RUNNER_TEMP/acceptance"
           mkdir -p "$work/artifacts" "$work/home" "$work/cache"
           {

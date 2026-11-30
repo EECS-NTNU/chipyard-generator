@@ -55,11 +55,12 @@ Use `presolve compile baseline` to generate RTL only. `elaborate` and `simulate`
 
 From the Chipyard Generator checkout, run `sbt cli/dist` with `tar` on your PATH. Share the resulting `cli/target/presolve-<version>.tar.gz`. It contains the launcher, its JVM libraries, and the matching sbt plugin and resolver.
 
-On the destination machine, extract the archive and run its installer. For example, for version `0.1.0-SNAPSHOT`:
+On the destination machine, set `archive` to the release archive, then extract it and run its installer.
 
 ```sh
-tar -xzf presolve-0.1.0-SNAPSHOT.tar.gz
-cd presolve-0.1.0-SNAPSHOT
+archive='/path/to/presolve-<version>.tar.gz'
+tar -xzf "$archive"
+cd "$(basename "$archive" .tar.gz)"
 ./install.sh
 export PATH="$HOME/.local/bin:$PATH"
 presolve --help
@@ -110,17 +111,19 @@ To scaffold a project with the image, set `project` to an existing parent direct
 
 ## Try it locally
 
-With Git, a JDK (11 or newer), and sbt installed, publish the plugin and resolver to your local Ivy repository.
+With Git, a JDK (11 or newer), and sbt installed, publish the plugin and resolver to your local Ivy repository and stage the matching Presolve launcher.
 
 ```sh
-sbt publishLocal
+sbt publishLocal cli/stage
 sbt 'resolver/Test/runMain chipyard.generator.ResolverChecks'
 ```
 
-Copy the two fixture workspaces outside the tool checkout. Each pins the same locally published plugin version.
+Copy the two fixture workspaces outside the tool checkout and use the version reported by the staged launcher.
 
 ```sh
 workspaces=$(mktemp -d)
+PRESOLVE_PLUGIN_VERSION=$(cli/target/stage/presolve --version)
+export PRESOLVE_PLUGIN_VERSION
 cp -R fixtures/local fixtures/git "$workspaces/"
 (cd "$workspaces/local" && sbt hardwareResolve hardwareResolve hardwareVerify)
 (cd "$workspaces/git" && ./prepare.sh && sbt hardwareResolve hardwareResolve hardwareVerify)
@@ -131,11 +134,11 @@ Each workspace writes `hardware.lock` and a generated `target/hardware/<fingerpr
 
 ## Run the acceptance tests
 
-In GitHub Actions, open **Chipyard Generator CI** and select **Run workflow**. The manual run includes the Chipyard acceptance tests and uploads logs and run manifests for each suite. Pull requests and pushes to `main` run the fast resolver, workspace, and source-selection checks. [Coverage and pending tests](tests/acceptance/README.md)
+In GitHub Actions, open **Chipyard Generator CI** and select **Run workflow**. Use the **Job** dropdown to run all jobs, only the resolver and workspace checks, or one acceptance suite. The acceptance suites upload logs and run manifests. Pull requests and pushes to `main` run the fast resolver, workspace, and source-selection checks. [Coverage and pending tests](tests/acceptance/README.md)
 
 ## Workspace declarations
 
-Add `addSbtPlugin("org.eecs-ntnu" % "sbt-chipyard-generator" % "0.1.0-SNAPSHOT")` to `project/plugins.sbt` and enable `ChipyardPlugin` in the workspace root's `build.sbt`.
+`presolve create-project` writes `project/plugins.sbt` with the matching plugin version. When setting up a workspace manually, add `addSbtPlugin("org.eecs-ntnu" % "sbt-chipyard-generator" % "<version>")` to `project/plugins.sbt`, using the version printed by `presolve --version`. Enable `ChipyardPlugin` in the workspace root's `build.sbt`.
 
 ```scala
 enablePlugins(ChipyardPlugin)
@@ -179,6 +182,8 @@ The two build fixtures include observables named `LocalCounter` and `GitCounter`
 
 ```sh
 workspaces=$(mktemp -d)
+PRESOLVE_PLUGIN_VERSION=$(presolve --version)
+export PRESOLVE_PLUGIN_VERSION
 cp -R fixtures/build-local fixtures/build-git "$workspaces/"
 (cd "$workspaces/build-local" && sbt hardwareResolve 'hardwareElaborate counter')
 (cd "$workspaces/build-git" && ./prepare.sh && sbt hardwareResolve 'hardwareElaborate counter')

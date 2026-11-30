@@ -10,6 +10,8 @@ With Presolve and the Chipyard toolchain set up, run `presolve create-project my
 
 ```bash
 workspaces=$(mktemp -d)
+PRESOLVE_PLUGIN_VERSION=$(presolve --version)
+export PRESOLVE_PLUGIN_VERSION
 cp -R fixtures/boom-btb "$workspaces/my-btb"
 cd "$workspaces/my-btb"
 ```

@@ -23,6 +23,8 @@ private object WorkspaceTemplate {
     properties
   }
 
+  lazy val pluginVersion: String = buildMetadata.getProperty("version")
+
   /** Creates a workspace in a new directory and removes its generated files if scaffolding fails. */
   def create(workspace: Path): Unit = {
     val name = Option(workspace.getFileName).map(_.toString).getOrElse("")
@@ -32,7 +34,6 @@ private object WorkspaceTemplate {
     val packageName = "workspace_" + name.toLowerCase(Locale.ROOT).replace('-', '_')
     val organization = buildMetadata.getProperty("organization")
     val plugin = buildMetadata.getProperty("plugin")
-    val version = buildMetadata.getProperty("version")
     val sbtVersion = buildMetadata.getProperty("sbt")
     val directories = Vector(
       "project", "src", "src/main", "src/main/scala", s"src/main/scala/$packageName",
@@ -49,7 +50,7 @@ private object WorkspaceTemplate {
            |hardwareDependencies := Seq.empty
            |""".stripMargin,
       "project/build.properties" -> s"sbt.version=$sbtVersion\n",
-      "project/plugins.sbt" -> (s"""addSbtPlugin("$organization" % "$plugin" % "$version")""" + "\n"),
+      "project/plugins.sbt" -> (s"""addSbtPlugin("$organization" % "$plugin" % "$pluginVersion")""" + "\n"),
       s"src/main/scala/$packageName/Module.scala" ->
         s"""package $packageName
            |
