@@ -11,7 +11,8 @@ RUN apt-get update \
 FROM sbt-dist AS generator-build
 WORKDIR /build
 ENV PATH="/opt/sbt/bin:${PATH}"
-ENV JDK_JAVA_OPTIONS="-Dsbt.server.autostart=false"
+ENV JDK_JAVA_OPTIONS="-Dsbt.repository.config=/opt/presolve/sbt-repositories -Dsbt.override.build.repos=true -Dsbt.server.autostart=false"
+COPY containers/sbt-repositories /opt/presolve/sbt-repositories
 COPY build.sbt ./
 COPY project/build.properties project/build.properties
 COPY cli/presolve cli/presolve
