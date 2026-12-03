@@ -137,10 +137,13 @@ object Presolve {
     sbt(workspace, s"hardwareSimulate $name ${quoteSbtArgument(payload.toString)}$selection")
   }
 
-  private def workspaceRoot(cwd: Path): Path =
-    Iterator.iterate(cwd)(_.getParent).takeWhile(_ != null)
+  private def workspaceRoot(cwd: Path): Path = {
+    val workspace = Iterator.iterate(cwd)(_.getParent).takeWhile(_ != null)
       .find(directory => Files.isRegularFile(directory.resolve("build.sbt")))
       .getOrElse(throw new IllegalArgumentException(s"No build.sbt found at or above $cwd."))
+    ToolCompatibility.warning(workspace).foreach(message => Console.err.println(s"presolve: warning: $message"))
+    workspace
+  }
 
   private def checkExperiment(workspace: Path, name: String): Unit = {
     if (!name.matches(experimentName))

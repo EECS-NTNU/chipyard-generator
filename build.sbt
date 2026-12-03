@@ -41,6 +41,7 @@ lazy val cli: Project = project.settings(
     val staged = stage.value
     val repository = distRepository.value
     val installer = baseDirectory.value / "install.sh"
+    val uninstaller = baseDirectory.value / "uninstall.sh"
     val releaseVersion = version.value
     val release = s"presolve-$releaseVersion"
     val archive = target.value / s"$release.tar.gz"
@@ -52,8 +53,9 @@ lazy val cli: Project = project.settings(
       IO.copyDirectory(staged, bundle)
       IO.copyDirectory(repository, bundle / "ivy-local")
       IO.copyFile(installer, bundle / "install.sh")
+      IO.copyFile(uninstaller, bundle / "uninstall.sh")
       IO.write(bundle / "version", s"$releaseVersion\n")
-      Seq(bundle / "presolve", bundle / "install.sh").foreach { executable =>
+      Seq(bundle / "presolve", bundle / "install.sh", bundle / "uninstall.sh").foreach { executable =>
         if (!executable.setExecutable(true)) sys.error(s"Could not make $executable executable.")
       }
       val packaged = temporary / archive.getName

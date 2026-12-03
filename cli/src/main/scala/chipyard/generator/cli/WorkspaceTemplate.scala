@@ -45,7 +45,7 @@ private object WorkspaceTemplate {
     val directories = Vector(
       "project", "src", "src/main", "src/main/scala", s"src/main/scala/$packageName",
       "src/test", "src/test/scala", s"src/test/scala/$packageName",
-      "integrations", "config", "config/baseline", ".devcontainer", ".vscode"
+      "integrations", "config", "config/baseline", ".devcontainer", ".vscode", ".presolve"
     )
     val files = Vector[(String, String)](
       ".devcontainer/devcontainer.json" -> editorTemplate("devcontainer.json").replace("@PRESOLVE_DEV_IMAGE@", devImage),
@@ -61,6 +61,7 @@ private object WorkspaceTemplate {
            |""".stripMargin,
       "project/build.properties" -> s"sbt.version=$sbtVersion\n",
       "project/plugins.sbt" -> (s"""addSbtPlugin("$organization" % "$plugin" % "$pluginVersion")""" + "\n"),
+      ToolCompatibility.marker -> s"${ToolCompatibility.toolVersion}\n",
       s"src/main/scala/$packageName/Module.scala" ->
         s"""package $packageName
            |

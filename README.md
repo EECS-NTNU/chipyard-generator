@@ -18,9 +18,11 @@ Run the guided setup from the Chipyard Generator checkout.
 bash cli/setup.sh
 ```
 
-Setup configures new Bash or Zsh terminals to source `cli/target/presolve-env.sh`. For the terminal you ran setup in, run `source cli/target/presolve-env.sh` from the checkout or use the absolute command printed by setup. This adds `presolve` to `PATH` and exports `CHIPYARD_TOOLCHAIN_PREFIX` if setup selected a toolchain.
+Setup configures new Bash or Zsh terminals to source `cli/target/presolve-env.sh`. For the terminal you ran setup in, run `source cli/target/presolve-env.sh` from the checkout or use the absolute command printed by setup. This adds `presolve` to `PATH` and exports `CHIPYARD_TOOLCHAIN_PREFIX` if setup selected a native toolchain. On macOS, a container install also adds `presolve-chipyard` to `PATH` and exports its image name.
 
-Setup checks Git, JDK 11+, and sbt, publishes the plugin locally, and prepares the launcher. You can use an existing Chipyard toolchain, install one with Conda on Linux x86-64, or configure it later. The installer downloads the pinned upstream checkout and puts its Conda environment under the checkout directory you select. Setup also offers to create and resolve a first workspace.
+Setup checks Git, JDK 11+, and sbt, publishes the plugin locally, and prepares the launcher. You can use an existing Chipyard toolchain, install one with Conda on Linux x86-64, build a Linux container image with Docker Desktop on macOS, or configure it later. The native installer downloads the pinned upstream checkout and puts its Conda environment under the checkout directory you select. Setup also offers to create and resolve a first workspace.
+
+On macOS, start Docker Desktop and choose `i` at the Chipyard prompt. From a clean checkout at a release tag, setup pulls the matching Linux amd64 runtime image from GitHub Container Registry. From a development checkout, or if the image is unavailable, it builds the image locally using Docker's `linux/amd64` platform. From a workspace, use `presolve-chipyard resolve`, `presolve-chipyard build baseline`, and `presolve-chipyard run baseline ./program.elf`. The command mounts the workspace and a persistent cache into the container; run it from the workspace or one of its subdirectories. Project sources and ELF files must be inside the workspace. Apple Silicon uses x86-64 emulation, so local image builds and hardware builds can be slow. Native macOS Conda installation is unavailable for the pinned Chipyard revision: its setup script selects Linux lockfiles and the pinned toolchain packages target Linux.
 
 If setup finds a pinned checkout with a missing or unusable `.conda-env`, choose `r` to repair, `f` to remove it and reinstall in place, or `s` to skip. Repair reruns Chipyard setup and keeps any Conda backup until validation succeeds. Fresh install asks for confirmation and fetches the pinned sources before removing the checkout and its contents.
 
@@ -56,7 +58,7 @@ Use `presolve compile baseline` to generate RTL only. `elaborate` and `simulate`
 
 ### Build and install a Presolve release
 
-To prepare a GitHub release, update the version in `build.sbt` on `main`, then select **Actions → Release Presolve → Run workflow** on `main`. After full CI passes, the workflow publishes the matching `presolve-dev` image to GitHub Container Registry and creates a draft tagged `v<version>` with its archive. On the first release that publishes the image, set the package visibility to public if users should be able to pull it anonymously. Review the draft in **Releases** and select **Publish release** when ready. [GitHub Packages visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
+To prepare a GitHub release, update the version in `build.sbt` on `main`, then select **Actions → Release Presolve → Run workflow** on `main`. After full CI passes, the workflow publishes matching `presolve-dev` and `presolve-runtime` Linux amd64 images to GitHub Container Registry and creates a draft tagged `v<version>` with its archive. The draft notes list both image tags. On the first release that publishes each image, set its package visibility to public if users should be able to pull it anonymously. Review the draft in **Releases** and select **Publish release** when ready. [GitHub Packages visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
 
 To package locally, run `sbt cli/dist` from the Chipyard Generator checkout with `tar` on your PATH. The resulting `cli/target/presolve-<version>.tar.gz` contains the launcher, its JVM libraries, and the matching sbt plugin and resolver.
 
@@ -73,6 +75,8 @@ presolve --help
 
 Install a JDK (11 or newer) before running the installer. The installer needs no checkout or administrator access. It installs the launcher in `~/.local/bin` and the sbt artifacts in `~/.ivy2/local`. If you use a custom sbt Ivy home, pass its path with `./install.sh --ivy-home DIRECTORY`. Workspace commands use Git and sbt and may fetch third-party dependencies. Hardware builds and simulations require the separate [pinned Chipyard toolchain](reference/chipyard-rocket/README.md).
 
+Run `./uninstall.sh` from the extracted archive to remove that release, its launcher symlink if it still points to that release, and its matching sbt artifacts. Pass `--ivy-home DIRECTORY` if you used a custom Ivy home. To also remove `${XDG_DATA_HOME:-$HOME/.local/share}/presolve`, including other releases and any pinned Chipyard toolchain stored there, run `./uninstall.sh --remove-share`. That option also removes the launcher symlink if it points to any release in the share directory.
+
 ## Develop Chipyard Generator in VS Code
 
 Open this checkout with VS Code and run **Dev Containers: Reopen in Container**. On Linux x86-64, the image build installs Presolve, its matching sbt plugin, and the pinned Chipyard toolchain. The [development config](.devcontainer/devcontainer.json) mounts the checkout for editing and provides JDK 17, sbt, Git, and Scala Metals. Run `presolve --help` in the integrated terminal as soon as it opens. If the container already exists, run **Dev Containers: Rebuild Container** to pick up the image changes.
@@ -81,12 +85,15 @@ Docker uses the default backend. On the cluster, connect using Remote SSH and se
 
 ## Run a project with the container image
 
-Build the runtime image on Linux x86-64 from the generator checkout. Use `podman` for the cluster or `docker` on a Docker host. The image packages `presolve`, the sbt plugin, and the pinned Chipyard toolchain. The image build downloads and installs the toolchain.
+Pull a released runtime image on Linux x86-64. Use `podman` for the cluster or `docker` on a Docker host. The image packages `presolve`, the sbt plugin, and the pinned Chipyard toolchain. Replace `<version>` with the release version.
 
 ```bash
 engine=podman
-TMPDIR=/tmp "$engine" build -t presolve-runtime .
+image='ghcr.io/eecs-ntnu/chipyard-generator/presolve-runtime:v<version>'
+"$engine" pull "$image"
 ```
+
+To build the image from this checkout instead, set `image=presolve-runtime` and run `TMPDIR=/tmp "$engine" build --platform linux/amd64 --target runtime -t "$image" .`. This downloads and installs the toolchain.
 
 In Bash, set `project` to the absolute path of your source project. Edit that directory on the host and rerun the desired command. The project mount holds `hardware.lock` and generated outputs, and a separate mount retains downloaded sources and dependencies. The image filesystem is read-only.
 
@@ -104,7 +111,7 @@ presolve_container() {
   "$engine" run "${run_options[@]}" \
     --mount "type=bind,source=$project,target=/workspace" \
     --mount "type=bind,source=$cache,target=/cache" \
-    presolve-runtime "$@"
+    "$image" "$@"
 }
 
 presolve_container resolve

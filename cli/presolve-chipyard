@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+image=${PRESOLVE_CONTAINER_IMAGE:-}
+if [[ -z $image ]]; then
+    printf 'presolve-chipyard: Run bash cli/setup.sh and choose the macOS container install first.\n' >&2
+    exit 1
+fi
+if ! command -v docker >/dev/null 2>&1; then
+    printf 'presolve-chipyard: Install Docker and start its daemon first.\n' >&2
+    exit 1
+fi
+
+current=$(pwd -P)
+workspace=$current
+while [[ $workspace != / && ! -f $workspace/build.sbt ]]; do
+    workspace=$(dirname -- "$workspace")
+done
+if [[ ! -f $workspace/build.sbt ]]; then
+    workspace=$current
+fi
+relative=${current#"$workspace"}
+if [[ -n $relative && $relative != /* ]]; then
+    relative=/$relative
+fi
+workdir=/workspace$relative
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/presolve-container
+mkdir -p -- "$cache"
+cache=$(CDPATH= cd -- "$cache" && pwd -P)
+
+run_options=(--rm --platform linux/amd64 --read-only
+    --tmpfs /tmp:exec,mode=1777 --user "$(id -u):$(id -g)"
+    --workdir "$workdir")
+if [[ -t 0 && -t 1 ]]; then
+    run_options+=(-it)
+fi
+
+exec docker run "${run_options[@]}" \
+    --mount "type=bind,source=$workspace,target=/workspace" \
+    --mount "type=bind,source=$cache,target=/cache" \
+    "$image" "$@"
