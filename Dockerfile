@@ -15,7 +15,10 @@ ENV JDK_JAVA_OPTIONS="-Dsbt.repository.config=/opt/presolve/sbt-repositories -Ds
 COPY containers/sbt-repositories /opt/presolve/sbt-repositories
 COPY build.sbt ./
 COPY project/build.properties project/build.properties
+RUN mkdir -p cli plugin resolver \
+    && sbt -batch update
 COPY cli/presolve cli/presolve
+COPY cli/presolve-chipyard cli/presolve-chipyard
 COPY cli/src/ cli/src/
 COPY plugin/src/main/ plugin/src/main/
 COPY resolver/src/main/ resolver/src/main/
@@ -103,21 +106,24 @@ ENV PATH="/opt/presolve:/opt/sbt/bin:${PATH}" \
     JDK_JAVA_OPTIONS="-Duser.home=/work/home -Dsbt.repository.config=/opt/presolve/sbt-repositories -Dsbt.override.build.repos=true -Dsbt.server.autostart=false -XX:ActiveProcessorCount=2"
 WORKDIR /work
 
-FROM docker.io/library/eclipse-temurin:17-jdk-jammy AS runtime
+FROM chipyard-conda AS runtime
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates git openssh-client \
+    && apt-get install -y --no-install-recommends openssh-client \
     && rm -rf /var/lib/apt/lists/* \
-    && mkdir /cache /workspace \
-    && chown 1000:1000 /cache /workspace
-COPY --from=sbt-dist /opt/sbt /opt/sbt
+    && mkdir /cache /share /workspace \
+    && chown 1000:1000 /cache /share /workspace
 COPY --from=generator-build /build/cli/target/stage/ /opt/presolve/
 COPY --from=generator-build /root/.ivy2/local/ /opt/presolve/ivy-local/
-COPY --from=chipyard-toolchain /opt/chipyard/.conda-env/ /opt/chipyard/.conda-env/
+COPY cli/src/main/resources/chipyard-revision /opt/presolve/chipyard-revision
+COPY containers/setup-shared-toolchain.sh /opt/presolve/setup-shared-toolchain.sh
 COPY containers/sbt-repositories /opt/presolve/sbt-repositories
+RUN chmod a+x /opt/presolve/setup-shared-toolchain.sh
 ENV PATH="/opt/presolve:/opt/sbt/bin:${PATH}" \
     HOME=/cache \
     XDG_CACHE_HOME=/cache \
-    CHIPYARD_TOOLCHAIN_PREFIX=/opt/chipyard/.conda-env \
+    XDG_DATA_HOME=/share \
+    CONDA_PKGS_DIRS=/cache/conda/pkgs \
+    TMPDIR=/cache/tmp \
     JDK_JAVA_OPTIONS="-Duser.home=/cache -Dsbt.repository.config=/opt/presolve/sbt-repositories -Dsbt.override.build.repos=true -Dsbt.server.autostart=false"
 WORKDIR /workspace
 USER 1000:1000

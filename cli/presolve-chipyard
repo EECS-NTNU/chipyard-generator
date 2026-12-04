@@ -3,11 +3,11 @@ set -euo pipefail
 
 image=${PRESOLVE_CONTAINER_IMAGE:-}
 if [[ -z $image ]]; then
-    printf 'presolve-chipyard: Run bash cli/setup.sh and choose the macOS container install first.\n' >&2
+    printf 'presolve: Run bash cli/setup.sh and choose the Docker option first.\n' >&2
     exit 1
 fi
 if ! command -v docker >/dev/null 2>&1; then
-    printf 'presolve-chipyard: Install Docker and start its daemon first.\n' >&2
+    printf 'presolve: Install Docker and start its daemon first.\n' >&2
     exit 1
 fi
 
@@ -25,8 +25,10 @@ if [[ -n $relative && $relative != /* ]]; then
 fi
 workdir=/workspace$relative
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/presolve-container
-mkdir -p -- "$cache"
+share=${XDG_DATA_HOME:-$HOME/.local/share}
+mkdir -p -- "$cache/tmp" "$cache/conda/pkgs" "$share"
 cache=$(CDPATH= cd -- "$cache" && pwd -P)
+share=$(CDPATH= cd -- "$share" && pwd -P)
 
 run_options=(--rm --platform linux/amd64 --read-only
     --tmpfs /tmp:exec,mode=1777 --user "$(id -u):$(id -g)"
@@ -34,8 +36,13 @@ run_options=(--rm --platform linux/amd64 --read-only
 if [[ -t 0 && -t 1 ]]; then
     run_options+=(-it)
 fi
+if [[ $# == 2 && $1 == toolchain && $2 == setup ]]; then
+    run_options+=(--entrypoint /opt/presolve/setup-shared-toolchain.sh)
+    set --
+fi
 
 exec docker run "${run_options[@]}" \
     --mount "type=bind,source=$workspace,target=/workspace" \
     --mount "type=bind,source=$cache,target=/cache" \
+    --mount "type=bind,source=$share,target=/share" \
     "$image" "$@"

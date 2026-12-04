@@ -6,23 +6,33 @@ fail() {
     exit 1
 }
 
-case ${1:-} in
-    -h|--help)
-        printf '%s\n' 'Usage: ./install.sh [--ivy-home DIRECTORY]' \
-            'Install Presolve into ~/.local/bin and its plugin into the local sbt Ivy repository.'
-        exit 0
-        ;;
-esac
-
 ivy_home=$HOME/.ivy2
-if [ "$#" -ne 0 ]; then
-    [ "$#" -eq 2 ] && [ "$1" = --ivy-home ] && [ -n "$2" ] ||
-        fail 'Usage: ./install.sh [--ivy-home DIRECTORY]'
-    ivy_home=$2
-fi
+container=false
+usage='Usage: ./install.sh [--ivy-home DIRECTORY] [--container]'
+while [ "$#" -gt 0 ]; do
+    case $1 in
+        -h|--help)
+            printf '%s\n' "$usage" \
+                'Install Presolve into ~/.local/bin and its plugin into the local sbt Ivy repository.' \
+                '--container pulls the released runtime image and uses it for workspace commands.'
+            exit 0
+            ;;
+        --ivy-home)
+            [ "$#" -ge 2 ] && [ -n "$2" ] || fail "$usage"
+            ivy_home=$2
+            shift 2
+            ;;
+        --container)
+            container=true
+            shift
+            ;;
+        *) fail "$usage" ;;
+    esac
+done
 
 bundle=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 [ -f "$bundle/version" ] && [ -x "$bundle/presolve" ] &&
+    [ -x "$bundle/presolve-chipyard" ] &&
     [ -d "$bundle/lib" ] && [ -d "$bundle/ivy-local" ] ||
     fail 'Run this installer from the extracted Presolve archive.'
 version=$(cat "$bundle/version")
@@ -45,10 +55,27 @@ if [ -e "$launcher" ] || [ -L "$launcher" ]; then
     esac
 fi
 
+if [ "$container" = true ]; then
+    command -v docker >/dev/null 2>&1 || fail 'Install Docker to use --container.'
+    image_version=$(printf '%s' "$version" | tr '+' '_')
+    image="ghcr.io/eecs-ntnu/chipyard-generator/presolve-runtime:v$image_version"
+    printf 'Pulling the released runtime image %s.\n' "$image"
+    docker pull --platform linux/amd64 "$image" || fail "Could not pull $image."
+    image_version_actual=$(docker run --rm --platform linux/amd64 "$image" --version) ||
+        fail "Could not start $image."
+    [ "$image_version_actual" = "$version" ] || fail "Image $image does not match Presolve $version."
+fi
+
 "$bundle/presolve" --help >/dev/null
 mkdir -p -- "$release/lib" "$ivy_home/local"
 cp -R -- "$bundle/lib/." "$release/lib/"
 cp -p -- "$bundle/presolve" "$release/presolve"
+cp -p -- "$bundle/presolve-chipyard" "$release/presolve-chipyard"
+if [ "$container" = true ]; then
+    printf '%s\n' "$image" > "$release/container-image"
+else
+    : > "$release/container-image"
+fi
 cp -R -- "$bundle/ivy-local/." "$ivy_home/local/"
 ln -sfn -- "$release/presolve" "$launcher"
 

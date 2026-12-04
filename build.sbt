@@ -55,9 +55,10 @@ lazy val cli: Project = project.settings(
       IO.copyFile(installer, bundle / "install.sh")
       IO.copyFile(uninstaller, bundle / "uninstall.sh")
       IO.write(bundle / "version", s"$releaseVersion\n")
-      Seq(bundle / "presolve", bundle / "install.sh", bundle / "uninstall.sh").foreach { executable =>
-        if (!executable.setExecutable(true)) sys.error(s"Could not make $executable executable.")
-      }
+      Seq(bundle / "presolve", bundle / "presolve-chipyard", bundle / "install.sh", bundle / "uninstall.sh")
+        .foreach { executable =>
+          if (!executable.setExecutable(true)) sys.error(s"Could not make $executable executable.")
+        }
       val packaged = temporary / archive.getName
       val status = scala.sys.process.Process(Seq("tar", "-czf", packaged.getAbsolutePath, "-C",
         temporary.getAbsolutePath, release)).!
@@ -81,10 +82,13 @@ lazy val cli: Project = project.settings(
     val directory = target.value / "stage"
     val launcher = directory / "presolve"
     val source = baseDirectory.value / "presolve"
+    val containerLauncher = directory / "presolve-chipyard"
     val jars = (Runtime / externalDependencyClasspath).value.map(_.data) :+ (Compile / packageBin).value
     IO.delete(directory)
     IO.copyFile(source, launcher)
     if (!launcher.setExecutable(true)) sys.error(s"Could not make $launcher executable.")
+    IO.copyFile(baseDirectory.value / "presolve-chipyard", containerLauncher)
+    if (!containerLauncher.setExecutable(true)) sys.error(s"Could not make $containerLauncher executable.")
     jars.foreach(jar => IO.copyFile(jar, directory / "lib" / jar.getName))
     streams.value.log.info(s"Staged presolve at $launcher")
     directory

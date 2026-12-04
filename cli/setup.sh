@@ -124,35 +124,35 @@ find_conda() {
 
 install_chipyard_container() {
     if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
-        printf 'Install and start Docker Desktop, then retry the Chipyard container install.\n' >&2
+        printf 'Install and start Docker, then retry the Chipyard container setup.\n' >&2
         return 1
     fi
-    local version release_tag release_commit origin image='' pulled=false
+    local version release_tag release_commit image image_commit
     version=$("$stage/presolve" --version) || return 1
     release_tag="v$version"
     release_commit=$(git -C "$repo" rev-parse -q --verify "refs/tags/$release_tag^{commit}" 2>/dev/null || true)
-    origin=$(git -C "$repo" remote get-url origin 2>/dev/null || true)
-    origin=$(printf '%s' "$origin" | tr '[:upper:]' '[:lower:]')
-    origin=${origin%.git}
-    if [[ ( $origin == https://github.com/eecs-ntnu/chipyard-generator ||
-            $origin == git@github.com:eecs-ntnu/chipyard-generator ) &&
-          -n $release_commit && $release_commit == $(git -C "$repo" rev-parse HEAD) &&
+    if [[ -n $release_commit && $release_commit == $(git -C "$repo" rev-parse HEAD) &&
           -z $(git -C "$repo" status --porcelain) ]]; then
         image="ghcr.io/eecs-ntnu/chipyard-generator/presolve-runtime:v${version//+/_}"
         printf 'Pulling the released Chipyard image %s.\n' "$image"
-        if docker pull --platform linux/amd64 "$image"; then
-            pulled=true
-        else
-            printf 'The released image is unavailable. Building it from this checkout instead.\n' >&2
+        docker pull --platform linux/amd64 "$image" || {
+            printf 'Could not pull the released image %s.\n' "$image" >&2
+            return 1
+        }
+        image_commit=$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$image") || return 1
+        if [[ $image_commit != "$release_commit" ]]; then
+            printf 'The released image %s is not built from %s.\n' "$image" "$release_commit" >&2
+            return 1
         fi
-    fi
-    if [[ $pulled != true ]]; then
+        if [[ $(docker run --rm --platform linux/amd64 "$image" --version) != "$version" ]]; then
+            printf 'The released image %s does not match Presolve %s.\n' "$image" "$version" >&2
+            return 1
+        fi
+    else
         image="presolve-runtime:chipyard-$revision"
-        printf 'Building the pinned Chipyard Linux image for macOS. This can take a long time.\n'
+        printf 'Building the pinned Chipyard Linux image from this development checkout. This can take a long time.\n'
         docker build --platform linux/amd64 --target runtime -t "$image" "$repo" || return 1
     fi
-    cp -- "$repo/cli/presolve-chipyard" "$stage/presolve-chipyard" || return 1
-    chmod +x "$stage/presolve-chipyard" || return 1
     container_image=$image
 }
 
@@ -290,13 +290,15 @@ step '3/4 Configure the Chipyard toolchain'
 if [[ -n ${CHIPYARD_TOOLCHAIN_PREFIX:-} ]] && use_toolchain "$CHIPYARD_TOOLCHAIN_PREFIX"; then
     printf 'Found the configured toolchain at %s.\n' "$toolchain"
 elif [[ $(uname -s) != Darwin ]] && checkout=$(pinned_checkout "$default_destination"); then
-    configure_checkout "$checkout" || true
+    if confirm "Use the existing native Chipyard checkout at $checkout?"; then
+        configure_checkout "$checkout" || true
+    fi
 fi
 while [[ -z $toolchain && -z $container_image ]]; do
     if [[ $(uname -s) == Darwin ]]; then
-        prompt='Use an existing toolchain [e], install Chipyard in Docker [i], or skip for now [s]? [s] '
+        prompt='Use an existing toolchain [e], use Docker [d], or skip for now [s]? [s] '
     else
-        prompt='Use an existing toolchain [e], install with Conda [i], or skip for now [s]? [s] '
+        prompt='Use an existing toolchain [e], install with Conda [i], use Docker [d], or skip for now [s]? [s] '
     fi
     read -r -p "$prompt" choice || break
     case $choice in
@@ -311,8 +313,9 @@ while [[ -z $toolchain && -z $container_image ]]; do
                 install_toolchain || true
             fi
             ;;
+        d|D) install_chipyard_container || true ;;
         s|S|'') break ;;
-        *) printf 'Enter e, i, or s.\n' ;;
+        *) printf 'Enter e, i, d, or s.\n' ;;
     esac
 done
 
@@ -332,7 +335,7 @@ configure_shell_startup
 if [[ -n $toolchain ]]; then
     printf 'Using Chipyard toolchain at %s.\n' "$toolchain"
 elif [[ -n $container_image ]]; then
-    printf 'Using the Chipyard container image %s. Run presolve-chipyard from your workspace.\n' "$container_image"
+    printf 'Using the Chipyard container image %s. Run presolve toolchain setup to install Chipyard in the persistent share directory.\n' "$container_image"
 else
     printf 'You can create and resolve workspaces now. Set CHIPYARD_TOOLCHAIN_PREFIX before compiling or simulating.\n'
 fi
@@ -344,7 +347,7 @@ if confirm 'Create a workspace now?'; then
         workspace=${workspace:-my-accelerator}
         "$stage/presolve" create-project "$workspace" || workspace=''
         if [[ -n $workspace ]] && confirm 'Run presolve resolve now? This may download Chipyard sources.'; then
-            (cd -- "$workspace" && "$stage/presolve" resolve) ||
+            (cd -- "$workspace" && PRESOLVE_CONTAINER_IMAGE="$container_image" "$stage/presolve" resolve) ||
                 printf 'Resolution did not complete. Retry presolve resolve from your workspace.\n' >&2
         fi
     fi
@@ -356,7 +359,6 @@ else
     printf '  presolve create-project my-accelerator\n  cd my-accelerator\n'
 fi
 if [[ -n $container_image ]]; then
-    printf '  presolve-chipyard resolve\n  presolve-chipyard build baseline\n  presolve-chipyard run baseline ./program.elf\n'
-else
-    printf '  presolve resolve\n  presolve build baseline\n  presolve run baseline ./program.elf\n'
+    printf '  presolve toolchain setup\n'
 fi
+printf '  presolve resolve\n  presolve build baseline\n  presolve run baseline ./program.elf\n'

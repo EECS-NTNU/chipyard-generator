@@ -14,6 +14,7 @@ object Presolve {
       |
       |Commands
       |  create-project <directory>   Create a workspace with a Rocket baseline
+      |  toolchain setup              Install Chipyard into the Docker share directory
       |  experiments                  List available experiment names
       |  resolve                      Create or update hardware.lock
       |  verify                       Check hardware.lock
@@ -63,6 +64,9 @@ object Presolve {
       println(s"Created workspace at $workspace")
       println("Run presolve resolve from the workspace to generate hardware.lock.")
       0
+    case "toolchain" :: "setup" :: Nil =>
+      Console.err.println("presolve: Toolchain setup requires the Docker image selected by setup.sh.")
+      2
     case "experiments" :: Nil =>
       val config = workspaceRoot(cwd).resolve("config")
       if (Files.isDirectory(config)) {

@@ -94,6 +94,7 @@ jobs:
           printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker build --platform linux/amd64 --target dev \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --tag "$dev_image" .
           docker run --rm "$dev_image" bash -euc '
             test "$(presolve --version)" = "$1"
@@ -107,8 +108,22 @@ jobs:
           ' bash "$version"
           docker build --platform linux/amd64 --target runtime \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --tag "$runtime_image" .
           test "$(docker run --rm "$runtime_image" --version)" = "$version"
+          share_dir=$(mktemp -d)
+          cache_dir=$(mktemp -d)
+          workspace_dir=$(mktemp -d)
+          mkdir -p "$cache_dir/tmp" "$cache_dir/conda/pkgs"
+          docker run --rm --platform linux/amd64 --read-only --user "$(id -u):$(id -g)" \
+            --mount "type=bind,source=$workspace_dir,target=/workspace" \
+            --mount "type=bind,source=$cache_dir,target=/cache" \
+            --mount "type=bind,source=$share_dir,target=/share" \
+            --entrypoint bash "$runtime_image" -euc \
+            'test "$XDG_DATA_HOME" = /share && test -x /opt/presolve/setup-shared-toolchain.sh && test -x /opt/miniforge/bin/conda && command -v flock && printf mounted > /share/mount-check && printf cached > /cache/mount-check && presolve create-project /workspace/project >/dev/null && cd /workspace/project && test "$(presolve experiments)" = baseline'
+          test "$(cat "$share_dir/mount-check")" = mounted
+          test "$(cat "$cache_dir/mount-check")" = cached
+          test -f "$workspace_dir/project/build.sbt"
           docker push "$dev_image"
           docker push "$runtime_image"
 

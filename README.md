@@ -18,11 +18,31 @@ Run the guided setup from the Chipyard Generator checkout.
 bash cli/setup.sh
 ```
 
-Setup configures new Bash or Zsh terminals to source `cli/target/presolve-env.sh`. For the terminal you ran setup in, run `source cli/target/presolve-env.sh` from the checkout or use the absolute command printed by setup. This adds `presolve` to `PATH` and exports `CHIPYARD_TOOLCHAIN_PREFIX` if setup selected a native toolchain. On macOS, a container install also adds `presolve-chipyard` to `PATH` and exports its image name.
+Setup configures new Bash or Zsh terminals to source `cli/target/presolve-env.sh`. For the terminal you ran setup in, run `source cli/target/presolve-env.sh` from the checkout or use the absolute command printed by setup. This adds `presolve` to `PATH` and exports `CHIPYARD_TOOLCHAIN_PREFIX` if setup selected a native toolchain. Selecting Docker on macOS or Linux makes `presolve` run workspace commands in the container.
 
-Setup checks Git, JDK 11+, and sbt, publishes the plugin locally, and prepares the launcher. You can use an existing Chipyard toolchain, install one with Conda on Linux x86-64, build a Linux container image with Docker Desktop on macOS, or configure it later. The native installer downloads the pinned upstream checkout and puts its Conda environment under the checkout directory you select. Setup also offers to create and resolve a first workspace.
+Setup checks Git, JDK 11+, and sbt, publishes the plugin locally, and prepares the launcher. You can use an existing Chipyard toolchain, install one with Conda on Linux x86-64, use Docker on macOS or Linux, or configure it later. The native installer downloads the pinned upstream checkout and puts its Conda environment under the checkout directory you select. Setup also offers to create and resolve a first workspace.
 
-On macOS, start Docker Desktop and choose `i` at the Chipyard prompt. From a clean checkout at a release tag, setup pulls the matching Linux amd64 runtime image from GitHub Container Registry. From a development checkout, or if the image is unavailable, it builds the image locally using Docker's `linux/amd64` platform. From a workspace, use `presolve-chipyard resolve`, `presolve-chipyard build baseline`, and `presolve-chipyard run baseline ./program.elf`. The command mounts the workspace and a persistent cache into the container; run it from the workspace or one of its subdirectories. Project sources and ELF files must be inside the workspace. Apple Silicon uses x86-64 emulation, so local image builds and hardware builds can be slow. Native macOS Conda installation is unavailable for the pinned Chipyard revision: its setup script selects Linux lockfiles and the pinned toolchain packages target Linux.
+On macOS, start Docker Desktop and choose `d` at the Chipyard prompt. Linux users can also choose `d` instead of a native Conda installation. From a clean checkout at a release tag, setup pulls the matching Linux amd64 runtime image from GitHub Container Registry and stops if it is unavailable. From a development checkout, setup builds the image locally using Docker's `linux/amd64` platform. `presolve` mounts the workspace, cache, and host share directory writable into the container. The pinned Chipyard checkout and Conda environment are installed under `${XDG_DATA_HOME:-$HOME/.local/share}/presolve/chipyard-<revision>` on the host and persist across container runs. Project sources and ELF files must be inside the workspace. Apple Silicon uses x86-64 emulation, so local image builds and hardware builds can be slow. Native macOS Conda installation is unavailable for the pinned Chipyard revision: its setup script selects Linux lockfiles and the pinned toolchain packages target Linux.
+
+**Run Presolve on macOS after setup.** Keep Docker Desktop running. In the terminal where you ran setup, source the activation file from the Chipyard Generator checkout:
+
+```sh
+source cli/target/presolve-env.sh
+presolve --version
+```
+
+Change to the directory where you want to keep your workspace, then run:
+
+```sh
+presolve create-project my-accelerator
+cd my-accelerator
+presolve toolchain setup
+presolve resolve
+presolve build baseline
+presolve run baseline ./program.elf
+```
+
+If setup already created a workspace, skip `create-project` and change into that workspace instead. `presolve toolchain setup` installs the pinned Chipyard checkout and toolchain once into the shared host directory; later runs reuse it. Place `program.elf` inside the workspace before running it. From another directory, source the absolute activation path printed by setup; new Bash and Zsh terminals source it automatically. If `presolve` is unavailable, source that activation file. If Docker was not selected during setup, rerun setup and choose `d` for the Docker installation.
 
 If setup finds a pinned checkout with a missing or unusable `.conda-env`, choose `r` to repair, `f` to remove it and reinstall in place, or `s` to skip. Repair reruns Chipyard setup and keeps any Conda backup until validation succeeds. Fresh install asks for confirmation and fetches the pinned sources before removing the checkout and its contents.
 
@@ -75,6 +95,8 @@ presolve --help
 
 Install a JDK (11 or newer) before running the installer. The installer needs no checkout or administrator access. It installs the launcher in `~/.local/bin` and the sbt artifacts in `~/.ivy2/local`. If you use a custom sbt Ivy home, pass its path with `./install.sh --ivy-home DIRECTORY`. Workspace commands use Git and sbt and may fetch third-party dependencies. Hardware builds and simulations require the separate [pinned Chipyard toolchain](reference/chipyard-rocket/README.md).
 
+On macOS or Linux, use `./install.sh --container` to pull the matching prebuilt runtime image and make the installed `presolve` command use Docker for workspace commands. The installer does not build a local image. Run `presolve toolchain setup` once to install the pinned Chipyard checkout and Conda environment in `${XDG_DATA_HOME:-$HOME/.local/share}/presolve`; later container runs reuse them.
+
 Run `./uninstall.sh` from the extracted archive to remove that release, its launcher symlink if it still points to that release, and its matching sbt artifacts. Pass `--ivy-home DIRECTORY` if you used a custom Ivy home. To also remove `${XDG_DATA_HOME:-$HOME/.local/share}/presolve`, including other releases and any pinned Chipyard toolchain stored there, run `./uninstall.sh --remove-share`. That option also removes the launcher symlink if it points to any release in the share directory.
 
 ## Develop Chipyard Generator in VS Code
@@ -83,9 +105,11 @@ Open this checkout with VS Code and run **Dev Containers: Reopen in Container**.
 
 Docker uses the default backend. On the cluster, connect using Remote SSH and set `dev.containers.dockerPath` in the remote VS Code settings to the absolute path of [`containers/podman`](containers/podman) in this checkout. The wrapper uses node-local temporary storage and Podman's `keep-id` mapping so VS Code can write to the mounted checkout. Podman's image storage also belongs on node-local storage when your home directory is on Lustre. [VS Code backend settings](https://code.visualstudio.com/remote/advancedcontainers/docker-options#podman) · [Podman UID mapping](https://docs.podman.io/en/stable/markdown/podman-run.1.html#userns-mode) · [Podman storage](https://docs.podman.io/en/stable/markdown/podman.1.html#note-unsupported-file-systems-in-rootless-mode)
 
+If reopening a workspace reports `crun: container ... does not exist` and names a missing `status` file under `/tmp`, Podman still has a record of a container whose node-local runtime state is gone. In the same Remote SSH session, find the container ID with `podman ps -a`, then remove that specific stale container with `podman rm --force <container-id>`. Reopen the workspace in the devcontainer to create a fresh container. Removing the container does not remove the workspace files, image, or named volumes. If this recurs after connecting to a different cluster node, use a stable node for the VS Code session and its Podman service; a container's runtime state cannot move between nodes.
+
 ## Run a project with the container image
 
-Pull a released runtime image on Linux x86-64. Use `podman` for the cluster or `docker` on a Docker host. The image packages `presolve`, the sbt plugin, and the pinned Chipyard toolchain. Replace `<version>` with the release version.
+Pull a released runtime image on Linux x86-64. Use `podman` for the cluster or `docker` on a Docker host. The image packages Presolve, its sbt plugin, Conda, and the tools needed to install the pinned Chipyard toolchain into a writable host share directory. Replace `<version>` with the release version.
 
 ```bash
 engine=podman
@@ -93,14 +117,15 @@ image='ghcr.io/eecs-ntnu/chipyard-generator/presolve-runtime:v<version>'
 "$engine" pull "$image"
 ```
 
-To build the image from this checkout instead, set `image=presolve-runtime` and run `TMPDIR=/tmp "$engine" build --platform linux/amd64 --target runtime -t "$image" .`. This downloads and installs the toolchain.
+To build the image from a development checkout instead, set `image=presolve-runtime` and run `TMPDIR=/tmp "$engine" build --platform linux/amd64 --target runtime -t "$image" .`.
 
-In Bash, set `project` to the absolute path of your source project. Edit that directory on the host and rerun the desired command. The project mount holds `hardware.lock` and generated outputs, and a separate mount retains downloaded sources and dependencies. The image filesystem is read-only.
+In Bash, set `project` to the absolute path of your source project. Edit that directory on the host and rerun the desired command. The workspace mount holds `hardware.lock` and generated outputs, the cache mount retains downloaded sources and dependencies, and the writable share mount holds the Chipyard checkout and Conda environment. The image filesystem is read-only.
 
 ```bash
 project=/absolute/path/to/my-accelerator
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/presolve-container"
-mkdir -p "$cache"
+share="${XDG_DATA_HOME:-$HOME/.local/share}"
+mkdir -p "$cache/tmp" "$cache/conda/pkgs" "$share"
 
 run_options=(--rm --read-only --tmpfs /tmp:exec,mode=1777 --user "$(id -u):$(id -g)")
 if [[ $engine == podman ]]; then
@@ -108,12 +133,19 @@ if [[ $engine == podman ]]; then
 fi
 
 presolve_container() {
-  "$engine" run "${run_options[@]}" \
+  local options=("${run_options[@]}")
+  if [[ $# == 2 && $1 == toolchain && $2 == setup ]]; then
+    options+=(--entrypoint /opt/presolve/setup-shared-toolchain.sh)
+    set --
+  fi
+  "$engine" run "${options[@]}" \
     --mount "type=bind,source=$project,target=/workspace" \
     --mount "type=bind,source=$cache,target=/cache" \
+    --mount "type=bind,source=$share,target=/share" \
     "$image" "$@"
 }
 
+presolve_container toolchain setup
 presolve_container resolve
 presolve_container compile baseline
 presolve_container run baseline ./program.elf
