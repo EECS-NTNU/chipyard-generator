@@ -51,7 +51,8 @@ object ChipyardPlugin extends AutoPlugin {
       sys.env.get("CHIPYARD_TOOLCHAIN_PREFIX").filter(_.nonEmpty).map(file)
         .orElse(installedToolchain(revision))
     },
-    hardwareBuildJobs := math.min(12, java.lang.Runtime.getRuntime.availableProcessors()),
+    hardwareBuildJobs := sys.env.get("PRESOLVE_BUILD_JOBS").map(_.toInt)
+      .getOrElse(math.min(12, java.lang.Runtime.getRuntime.availableProcessors())),
     hardwareResolution := {
       val workspace = baseDirectory.value.toPath
       val version = chipyardVersion.value

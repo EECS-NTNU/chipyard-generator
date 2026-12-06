@@ -1,6 +1,6 @@
 # Presolve (ChipyardGeneratorGenerator) implementation plan
 
-**Companion to design v0.12 · Plan v0.2 · 27 November 2026**
+**Companion to design v0.12 · Plan v0.3 · 6 December 2026**
 
 The first delivery is a released tool that two independent hardware workspaces can use. A researcher pins the plugin, declares generators in `build.sbt`, and builds from the workspace root. Chipyard is a pinned platform dependency. The initial containerized build path reuses an existing Dockerfile/image that already installs a complete Chipyard distribution, rather than requiring a Presolve-specific toolchain image. The BTB exercises one capability, internal component replacement. A small whole-generator example exercises the same tool through a different integration path.
 
@@ -79,6 +79,22 @@ Use mountable host-owned workspaces and writable per-run output directories, wit
 
 C0–C4 are the minimum complete-installation container qualification path. C5 and C6 provide the Docker-to-Apptainer/Slurm workflow for large-scale experiments; C7 qualifies actual FPGA deployment. Native execution, a Presolve-inherited convenience image, overlays and more aggressive cache optimization may be supported independently; none is required to adopt the existing Dockerfile. An image that fails qualification must produce a documented incompatibility or narrowly scoped recipe adjustment, not silently switch to a different Chipyard installation.
 
+### FireSim preset setup
+
+Make checkout preparation a prerequisite of the existing `presolve --profile firesim build-firesim` command. The generated VS Code task uses the same command. The CLI owns preparation and launch, and the FireSim manager owns bitstream generation.
+
+1. **Select the checkout.** Add `firesim.checkout` for builds launched from a separate Presolve workspace. When no path is configured, discover Chipyard from the command's invocation directory and its ancestors. Recognize a Chipyard checkout by its FireSim setup script and submodule declaration. Honor an explicit `firesim.manager` for compatibility with existing profiles. A manager at the standard `<checkout>/sims/firesim` path can bootstrap through that checkout. A standalone manager uses its existing setup.
+2. **Prepare FireSim on first use.** When `sims/firesim/env.sh` is missing, validate that the checkout is writable and has a Chipyard `env.sh`. Initialize the FireSim submodule at the checkout's recorded revision if it has yet to be checked out. From the Chipyard root, source its environment and run `scripts/firesim-setup.sh` with the profile's build environment. Serialize preparation for the same checkout and check readiness again after acquiring the lock. Proceed only once setup succeeds and generates a readable FireSim `env.sh`. Propagate setup failure and let a later invocation retry incomplete setup. Reuse an existing FireSim environment on subsequent builds.
+3. **Use the selected build configuration.** After checkout preparation, resolve `firesim.buildConfig` and `firesim.buildRecipes` or use the corresponding YAML files already in the manager's `deploy/` directory. The YAML selects the FPGA platform, build farm and recipes. Report any missing files and stop before launching the build. Preserve existing manager configuration files and use the profile's build environment when launching `firesim buildbitstream`.
+4. **Document and qualify the flow.** Update the generated profile and workspace README with first-run setup behavior and the YAML requirements. Verify a stock Rocket FireSim recipe on the selected cluster platform with a compatible Vivado installation and license on the build host. Record the Chipyard and FireSim revisions, selected recipe, Vivado version and bitstream identity. A workload run on the intended FPGA completes the C7 deployment gate. Building a custom Presolve experiment through FireSim requires separate wiring for its workspace sources and FireSim-compatible `System` config.
+
+**Acceptance checks**
+
+- A checkout with an uninitialized FireSim submodule uses the revision recorded by Chipyard. The first configured build runs setup before `buildbitstream`, and the next build reuses the environment.
+- Invocation inside Chipyard and invocation from an external workspace with `firesim.checkout` select the intended checkout. An explicit, preconfigured `firesim.manager` continues to work.
+- Concurrent first builds run setup once per checkout. A failed setup blocks the build, reports its failure and can be retried.
+- Missing build YAMLs produce a diagnostic after successful environment setup. Existing YAMLs are preserved, and the launcher uses exactly the configured files when both are available.
+
 ## Decisions to make when evidence is available
 
 | When | Decision | How to decide |
@@ -104,3 +120,4 @@ C0–C4 are the minimum complete-installation container qualification path. C5 a
 |---|---|
 | 0.1 | Initial implementation plan accompanying design v0.12. |
 | 0.2 | Added adoption of a complete preinstalled Chipyard container, execution environment separation, installed-source validation, isolated generated builds, local BOOM edit testing, container provenance, Docker/Apptainer and Slurm qualification, and a separate FireSim/FPGA gate. Retained M0–M6 and added cross-linked C0–C7 milestones. |
+| 0.3 | Added the FireSim preset's checkout discovery, first-run setup, build configuration and acceptance checks. |

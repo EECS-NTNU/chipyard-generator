@@ -79,7 +79,31 @@ To elaborate a module independently, define one public `object Module` in `src/m
 
 Put optional integrations in `integrations/<unit>/src/main/scala` and resources in `integrations/<unit>/src/main/resources`. Their package begins with the owning `Module.scala` package followed by `.integrations.<unit>`. A named import such as `import myworkspace.integrations.uart.Adapter` selects that unit for an experiment; a wildcard import alone does not. The build's `run.json` records selected sources. [Fixture authoring guide](docs/fixtures.md)
 
-### Guides
+## Workspace profiles
+
+`presolve create-project` includes `default`, `verilator-debug`, `fpga`, and `firesim` profiles. The CLI and generated VS Code tasks share the same profiles.
+
+```sh
+presolve --profile verilator-debug build baseline
+presolve --profile verilator-debug run baseline ./program.elf
+presolve --profile fpga build-fpga
+presolve --profile firesim build-firesim
+```
+
+For a named profile, Presolve loads these UTF-8 properties files in order, with the last value for each key taking precedence.
+
+1. `.presolve/profiles/default.properties`
+2. `.presolve/local/default.properties`
+3. `.presolve/profiles/<name>.properties`
+4. `.presolve/local/<name>.properties`
+
+Presolve loads only the first two files for the default profile. A workspace with no profile files can still use the default. Commit shared profiles and place host paths and licenses in the ignored `.presolve/local/` directory. Values in `env.NAME` apply across phases. Use `elaborate.env.NAME`, `build.env.NAME`, and `run.env.NAME` to set phase-specific values. The build phase also inherits elaboration settings, with build values taking precedence. Set `elaborate.jobs` and `build.jobs` for parallelism, and `run.randomSeed` and `run.timeoutCycles` for Verilator. The simulator lookup accounts for the configured build environment, so profiles that differ only in run settings can use the same simulator. Profiles apply to Presolve CLI invocations. Direct sbt tasks continue to use their sbt settings and ambient environment.
+
+Both bitstream commands delegate to an existing host installation. Set `fpga.checkout` to a writable Chipyard checkout and use `fpga.board` to select its board. For custom FPGA designs, make the sources available to that checkout and set `fpga.config` and `fpga.configPackage`. Set `firesim.manager` to the FireSim manager directory. It uses the manager's `deploy/config_build.yaml` and `deploy/config_build_recipes.yaml` by default. Set `firesim.buildConfig` and `firesim.buildRecipes` to override them. Set `vivado.settings` to the Vivado setup script or `vivado.executable` to the Vivado executable. A remote FireSim build host supplies its own Vivado environment. Paths in profile settings resolve relative to the workspace unless absolute.
+
+Attach executable scripts with `hooks.<command>.pre`, `hooks.<command>.post`, and `hooks.<command>.replace` for `compile`, `standalone`, `build`, `run`, `build-fpga`, or `build-firesim`. Scripts run from the workspace root with the selected phase environment and receive the original command arguments. `PRESOLVE_INVOCATION_DIR` gives the caller's original directory for resolving relative arguments. Scripts can also read `PRESOLVE_WORKSPACE`, `PRESOLVE_PROFILE`, and `PRESOLVE_COMMAND`. File and external state changes persist between scripts. Define environment shared across processes with the profile's `env` settings. A failed pre script stops execution. The post script runs after the built-in command or replacement returns and receives `PRESOLVE_EXIT_STATUS`. Its exit status is used if the main command succeeded.
+
+## Guides
 
 - [Replace a BOOM branch target buffer](docs/presolve-btb.md) builds and compares stock and custom systems.
 - [Write a hardware fixture](docs/fixtures.md) covers baselines, adapters, and checks.

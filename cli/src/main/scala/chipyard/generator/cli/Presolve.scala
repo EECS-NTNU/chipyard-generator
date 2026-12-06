@@ -3,11 +3,15 @@ package chipyard.generator.cli
 import java.io.IOException
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, Paths, StandardCopyOption}
+import java.security.MessageDigest
 import scala.collection.JavaConverters._
 
 object Presolve {
+  private val profiledCommands =
+    Set("standalone", "compile", "elaborate", "build", "run", "simulate", "build-fpga", "build-firesim")
+
   private val usage =
-    """Usage: presolve <command> [arguments]
+    """Usage: presolve [--profile <name>] <command> [arguments]
       |
       |Options
       |  --version                    Show the matching sbt plugin version
@@ -21,13 +25,16 @@ object Presolve {
       |  compile <experiment>        Elaborate an experiment to RTL (alias: elaborate)
       |  standalone                  Elaborate the workspace Module to RTL
       |  build <experiment>          Build a Verilator simulator
-      |  build-fpga <experiment>     FPGA bitstream build placeholder
+      |  build-fpga                    Build a bitstream in a configured Chipyard checkout
+      |  build-firesim                 Build bitstreams with a configured FireSim manager
       |  software setup              Initialize FireMarshal in the configured Chipyard checkout
       |  software shell              Open Bash with the workspace's Chipyard Conda environment
       |  run <experiment> <elf> [--build <build-dir>]
       |                              Run an ELF with an existing simulator (alias: simulate)
       |
       |Workspace commands look for build.sbt in the current directory and its parents.
+      |Elaboration, build, and run commands load .presolve/profiles/<name>.properties
+      |and optional overrides from .presolve/local/. The profile defaults to 'default'.
       |Resolve, verify, compile, standalone, build, software, and run require sbt on PATH.
       |Install the matching plugin with the release installer or run sbt publishLocal from the tool checkout.
       |Resolve before compiling or running. Presolve looks for the pinned Chipyard
@@ -51,7 +58,9 @@ object Presolve {
     if (status != 0) sys.exit(status)
   }
 
-  private def run(args: List[String], cwd: Path): Int = args match {
+  private def run(args: List[String], cwd: Path, profileName: Option[String] = None): Int = args match {
+    case "--profile" :: name :: command :: rest if profileName.isEmpty && profiledCommands(command) =>
+      run(command :: rest, cwd, Some(name))
     case Nil | ("-h" | "--help" | "help") :: Nil =>
       print(usage)
       0
@@ -82,24 +91,31 @@ object Presolve {
       0
     case "resolve" :: Nil => sbt(workspaceRoot(cwd), "hardwareResolve")
     case "verify" :: Nil => sbt(workspaceRoot(cwd), "hardwareVerify")
-    case "standalone" :: Nil => sbt(workspaceRoot(cwd), "hardwareElaborateStandalone")
+    case "standalone" :: Nil =>
+      profiled(cwd, profileName, "standalone", "elaborate", Nil) { (profile, environment) =>
+        sbt(profile.workspace, "hardwareElaborateStandalone", environment = environment)
+      }
     case "software" :: "setup" :: Nil => sbt(workspaceRoot(cwd), "hardwareSoftwareSetup")
     case "software" :: "shell" :: Nil => softwareShell(workspaceRoot(cwd))
     case ("compile" | "elaborate") :: name :: Nil =>
-      val workspace = workspaceRoot(cwd)
-      checkExperiment(workspace, name)
-      sbt(workspace, s"hardwareElaborate $name")
+      profiled(cwd, profileName, "compile", "elaborate", List(name)) { (profile, environment) =>
+        checkExperiment(profile.workspace, name)
+        sbt(profile.workspace, s"hardwareElaborate $name", environment = environment)
+      }
     case "build" :: name :: Nil =>
-      val workspace = workspaceRoot(cwd)
-      checkExperiment(workspace, name)
-      sbt(workspace, s"hardwareBuildSimulator $name")
-    case "build-fpga" :: name :: Nil =>
-      checkExperiment(workspaceRoot(cwd), name)
-      Console.err.println("presolve: FPGA bitstream build is not implemented yet.")
-      1
-    case ("run" | "simulate") :: name :: elf :: Nil => simulate(cwd, name, elf, None)
-    case ("run" | "simulate") :: name :: elf :: "--build" :: build :: Nil =>
-      simulate(cwd, name, elf, Some(cwd.resolve(build).normalize()))
+      profiled(cwd, profileName, "build", "build", List(name)) { (profile, environment) =>
+        checkExperiment(profile.workspace, name)
+        sbt(profile.workspace, s"hardwareBuildSimulator $name", environment = environment)
+      }
+    case "build-fpga" :: Nil =>
+      profiled(cwd, profileName, "build-fpga", "build", Nil)(BitstreamBuild.fpga)
+    case "build-firesim" :: Nil =>
+      profiled(cwd, profileName, "build-firesim", "build", Nil)(BitstreamBuild.firesim)
+    case ("run" | "simulate") :: (arguments @ (name :: elf :: extra))
+        if extra.isEmpty || (extra.size == 2 && extra.head == "--build") =>
+      profiled(cwd, profileName, "run", "run", arguments) { (profile, environment) =>
+        simulate(cwd, profile.workspace, name, elf, extra.lastOption, environment)
+      }
     case _ =>
       Console.err.println("presolve: Unknown command or incorrect arguments. See presolve --help.")
       2
@@ -129,16 +145,70 @@ object Presolve {
     } finally Files.deleteIfExists(startup)
   }
 
-  private def simulate(cwd: Path, name: String, elf: String, build: Option[Path]): Int = {
-    val workspace = workspaceRoot(cwd)
+  private def simulate(cwd: Path, workspace: Path, name: String, elf: String, build: Option[String],
+      environment: Map[String, String]): Int = {
     if (!name.matches(experimentName))
       throw new IllegalArgumentException(s"Invalid experiment name '$name'.")
     if (build.isEmpty) checkExperiment(workspace, name)
     val payload = cwd.resolve(elf).normalize()
     if (!Files.isRegularFile(payload))
       throw new IllegalArgumentException(s"Simulation payload does not exist: $payload")
-    val selection = build.fold("")(path => s" --build ${quoteSbtArgument(path.toString)}")
-    sbt(workspace, s"hardwareSimulate $name ${quoteSbtArgument(payload.toString)}$selection")
+    val selection = build.fold("")(path => s" --build ${quoteSbtArgument(cwd.resolve(path).normalize().toString)}")
+    sbt(workspace, s"hardwareSimulate $name ${quoteSbtArgument(payload.toString)}$selection", environment = environment)
+  }
+
+  /** Runs workspace scripts in order. A post script receives the command's exit status even on failure. */
+  private def profiled(cwd: Path, name: Option[String], command: String, phase: String, arguments: List[String])
+      (builtIn: (WorkspaceProfile, Map[String, String]) => Int): Int = {
+    val profile = WorkspaceProfile.load(workspaceRoot(cwd), name.getOrElse("default"))
+    val environment = profile.environment(phase)
+    val provenance = Map("PRESOLVE_PROFILE" -> profile.name, "PRESOLVE_COMMAND" -> command,
+      "PRESOLVE_WORKSPACE" -> profile.workspace.toString, "PRESOLVE_INVOCATION_DIR" -> cwd.toString)
+
+    def script(path: Path, extra: Map[String, String] = Map.empty): Int = try {
+      if (!Files.isRegularFile(path) || !Files.isExecutable(path))
+        throw new IOException(s"Profile script is missing or not executable: $path")
+      start(profile.workspace, path.toString :: arguments, environment ++ provenance ++ extra)
+    } catch {
+      case error: IOException =>
+        Console.err.println(s"presolve: ${error.getMessage}")
+        1
+    }
+
+    val preStatus = profile.hook(command, "pre").fold(0)(path => script(path))
+    if (preStatus != 0) return preStatus
+    val status = profile.hook(command, "replace").fold {
+      val settings = command match {
+        case "compile" | "standalone" | "build" =>
+          val jobs = profile.number(s"$phase.jobs", 1, Int.MaxValue)
+            .orElse(profile.number("elaborate.jobs", 1, Int.MaxValue))
+          buildEnvironment(profile, phase) ++ jobs.map("PRESOLVE_BUILD_JOBS" -> _)
+        case "run" =>
+          buildEnvironment(profile, "build") ++
+            profile.number("run.randomSeed", 0, Int.MaxValue).map("PRESOLVE_RUN_RANDOM_SEED" -> _) ++
+            profile.number("run.timeoutCycles", 1, Long.MaxValue).map("PRESOLVE_RUN_TIMEOUT_CYCLES" -> _)
+        case _ => Map.empty[String, String]
+      }
+      builtIn(profile, environment ++ settings + ("PRESOLVE_PROFILE" -> profile.name))
+    }(path => script(path))
+    val postStatus = profile.hook(command, "post")
+      .fold(0)(path => script(path, Map("PRESOLVE_EXIT_STATUS" -> status.toString)))
+    if (status == 0) postStatus else status
+  }
+
+  private def buildEnvironment(profile: WorkspaceProfile, phase: String): Map[String, String] = {
+    val entries = profile.environment(phase).toVector.sortBy(_._1)
+    if (entries.isEmpty) Map.empty
+    else {
+      val hash = MessageDigest.getInstance("SHA-256")
+      entries.foreach { case (key, value) =>
+        hash.update(key.getBytes(UTF_8))
+        hash.update(0.toByte)
+        hash.update(value.getBytes(UTF_8))
+        hash.update(0.toByte)
+      }
+      Map("PRESOLVE_BUILD_ENV_FINGERPRINT" -> hash.digest().map(byte => f"${byte & 0xff}%02x").mkString)
+    }
   }
 
   private def workspaceRoot(cwd: Path): Path = {
@@ -160,13 +230,19 @@ object Presolve {
   private def quoteSbtArgument(value: String): String =
     "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
-  private def sbt(workspace: Path, command: String, options: Seq[String] = Nil): Int = {
-    val arguments = "sbt" +: options :+ command
-    val process = try new ProcessBuilder(arguments.asJava).directory(workspace.toFile).inheritIO().start()
+  private def sbt(workspace: Path, command: String, options: Seq[String] = Nil,
+      environment: Map[String, String] = Map.empty): Int = {
+    val prefix = if (environment.contains("PATH")) Vector("/usr/bin/env", "sbt") else Vector("sbt")
+    try start(workspace, prefix ++ options :+ command, environment)
     catch {
       case error: IOException =>
         throw new IOException(s"Could not start sbt in $workspace. Check that sbt is installed and on PATH.", error)
     }
-    process.waitFor()
+  }
+
+  private def start(workspace: Path, arguments: Seq[String], environment: Map[String, String]): Int = {
+    val process = new ProcessBuilder(arguments.asJava).directory(workspace.toFile).inheritIO()
+    process.environment().putAll(environment.asJava)
+    process.start().waitFor()
   }
 }

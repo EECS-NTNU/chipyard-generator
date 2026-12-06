@@ -10,23 +10,46 @@
       "problemMatcher": []
     },
     {
-      "label": "Presolve: Build simulator",
+      "label": "Presolve: Elaborate RTL",
       "type": "process",
       "command": "presolve",
-      "args": ["build", "${input:experiment}"],
+      "args": ["--profile", "${input:profile}", "compile", "${input:experiment}"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Presolve: Build Verilator",
+      "type": "process",
+      "command": "presolve",
+      "args": ["--profile", "${input:profile}", "build", "${input:experiment}"],
       "options": { "cwd": "${workspaceFolder}" },
       "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Chipyard: Build FPGA bitstream",
+      "type": "process",
+      "command": "presolve",
+      "args": ["--profile", "fpga", "build-fpga"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Chipyard: Build FireSim bitstream",
+      "type": "process",
+      "command": "presolve",
+      "args": ["--profile", "firesim", "build-firesim"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": "build",
       "problemMatcher": []
     },
     {
       "label": "Presolve: Build simulator with debug symbols",
       "type": "process",
       "command": "presolve",
-      "args": ["build", "${input:experiment}"],
-      "options": {
-        "cwd": "${workspaceFolder}",
-        "env": { "EXTRA_SIM_CXXFLAGS": "-g -Og" }
-      },
+      "args": ["--profile", "verilator-debug", "build", "${input:experiment}"],
+      "options": { "cwd": "${workspaceFolder}" },
       "group": "build",
       "problemMatcher": []
     },
@@ -34,12 +57,18 @@
       "label": "Presolve: Run ELF",
       "type": "process",
       "command": "presolve",
-      "args": ["run", "${input:experiment}", "${input:elf}"],
+      "args": ["--profile", "${input:profile}", "run", "${input:experiment}", "${input:elf}"],
       "options": { "cwd": "${workspaceFolder}" },
       "problemMatcher": []
     }
   ],
   "inputs": [
+    {
+      "id": "profile",
+      "type": "promptString",
+      "description": "Presolve workspace profile",
+      "default": "default"
+    },
     {
       "id": "experiment",
       "type": "promptString",
