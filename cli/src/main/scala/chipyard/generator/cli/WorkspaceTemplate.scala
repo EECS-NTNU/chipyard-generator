@@ -25,7 +25,7 @@ private object WorkspaceTemplate {
 
   lazy val pluginVersion: String = buildMetadata.getProperty("version")
 
-  private def editorTemplate(name: String): String = {
+  private def workspaceResource(name: String): String = {
     val source = Source.fromResource(s"workspace/$name")(scala.io.Codec.UTF8)
     try source.mkString
     finally source.close()
@@ -45,12 +45,17 @@ private object WorkspaceTemplate {
     val directories = Vector(
       "project", "src", "src/main", "src/main/scala", s"src/main/scala/$packageName",
       "src/test", "src/test/scala", s"src/test/scala/$packageName",
-      "integrations", "config", "config/baseline", ".devcontainer", ".vscode", ".presolve"
+      "integrations", "config", "config/baseline", ".devcontainer", ".vscode", ".presolve", ".presolve/profiles",
+      ".presolve/local"
     )
     val files = Vector[(String, String)](
-      ".devcontainer/devcontainer.json" -> editorTemplate("devcontainer.json").replace("@PRESOLVE_DEV_IMAGE@", devImage),
-      ".vscode/tasks.json" -> editorTemplate("tasks.json"),
-      ".vscode/launch.json" -> editorTemplate("launch.json"),
+      ".devcontainer/devcontainer.json" -> workspaceResource("devcontainer.json").replace("@PRESOLVE_DEV_IMAGE@", devImage),
+      ".vscode/tasks.json" -> workspaceResource("tasks.json"),
+      ".vscode/launch.json" -> workspaceResource("launch.json"),
+      ".presolve/profiles/default.properties" -> workspaceResource("default.properties"),
+      ".presolve/profiles/verilator-debug.properties" -> workspaceResource("verilator-debug.properties"),
+      ".presolve/profiles/fpga.properties" -> workspaceResource("fpga.properties"),
+      ".presolve/profiles/firesim.properties" -> workspaceResource("firesim.properties"),
       "build.sbt" ->
         s"""enablePlugins(ChipyardPlugin)
            |
@@ -87,7 +92,7 @@ private object WorkspaceTemplate {
            |
            |class System extends chipyard.RocketConfig
            |""".stripMargin,
-      ".gitignore" -> "/target/\n/project/target/\n/project/project/\n/.bsp/\n/.bloop/\n/.metals/\n",
+      ".gitignore" -> "/target/\n/project/target/\n/project/project/\n/.bsp/\n/.bloop/\n/.metals/\n/.presolve/local/\n",
       "README.md" ->
         s"""# $name
            |
@@ -122,11 +127,45 @@ private object WorkspaceTemplate {
            |```
            |
            |1. From **Tasks: Run Task**, run **Presolve: Resolve** to create `hardware.lock`.
-           |2. Run **Presolve: Build simulator**. The experiment prompt defaults to `baseline`.
+           |2. Run **Presolve: Build Verilator** from **Tasks: Run Build Task**. The experiment prompt defaults to `baseline`.
            |3. Run **Presolve: Run ELF** and enter the path to a RISC-V ELF inside the container.
            |4. For native simulator debugging, run **Presolve: Build simulator with debug symbols** and copy the
            |   `Verilator simulator` path printed by the task. Start **Presolve: Debug Verilator simulator** in
            |   the Run and Debug view, then enter that path and the ELF path. GDB stops at the simulator entry point.
+           |
+           |## Build and run profiles
+           |
+           |Use `presolve --profile verilator-debug build baseline` or select a profile in the VS Code task.
+           |Use the same profile when running an ELF with a simulator built under that profile.
+           |Share settings in `.presolve/profiles/<name>.properties` and put host paths or license settings
+           |in the ignored `.presolve/local/<name>.properties`. Presolve loads shared default, local default,
+           |shared selected profile, then local selected profile, in that order. The default profile works
+           |without any overrides.
+           |
+           |Use `env.NAME` for shared variables and `elaborate.env.NAME`, `build.env.NAME`, or `run.env.NAME`
+           |for phase-specific overrides. Builds inherit elaboration variables. Set `elaborate.jobs` and
+           |`build.jobs` for parallelism, and `run.randomSeed` and `run.timeoutCycles` for Verilator.
+           |
+           |Use `hooks.<command>.pre`, `.post`, or `.replace` to attach an executable script to
+           |`compile`, `standalone`, `build`, `run`, `build-fpga`, or `build-firesim`.
+           |Scripts run from the workspace with the selected environment and receive the command arguments.
+           |A failing pre script stops the command. A post script runs after a completed command or
+           |replacement and receives `PRESOLVE_EXIT_STATUS`. Use profile variables for environment
+           |changes that must carry between processes.
+           |
+           |### Build FPGA and FireSim bitstreams
+           |
+           |Run `presolve --profile fpga build-fpga` or `presolve --profile firesim build-firesim`
+           |from the workspace. The VS Code tasks invoke the same commands on the task host.
+           |
+           |- Set `fpga.checkout` to your writable Chipyard checkout. The default board is `vcu118`.
+           |  For a custom design, make its sources available in that checkout and set `fpga.config`
+           |  and `fpga.configPackage` to select its board-compatible configuration.
+           |- Set `firesim.manager` to your configured FireSim manager directory. It uses
+           |  `deploy/config_build.yaml` and `deploy/config_build_recipes.yaml` there by default.
+           |  Override those with `firesim.buildConfig` and `firesim.buildRecipes`.
+           |- Set `vivado.settings` to the Vivado setup script or `vivado.executable` to its executable,
+           |  using paths visible on the build host. Configure Vivado directly on remote FireSim build hosts.
            |""".stripMargin
     )
 

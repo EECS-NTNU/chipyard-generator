@@ -109,7 +109,8 @@ object ChipyardBuild {
   /** Finds a completed simulator for the exact sources, verified lock, and tool versions in use. */
   def findSimulator(workspace: Path, target: Path, resolution: Resolution, experiment: String, toolchain: Path): Path = {
     val builds = target.toAbsolutePath.normalize().resolve("hardware/builds")
-    def missing = new ResolutionException(s"No matching simulator build. Run presolve build $experiment first.")
+    val profile = sys.env.get("PRESOLVE_PROFILE").filterNot(_ == "default").fold("")(name => s" --profile $name")
+    def missing = new ResolutionException(s"No matching simulator build. Run presolve$profile build $experiment first.")
     if (!Files.isDirectory(builds)) throw missing
     val root = toolchain.toAbsolutePath.normalize()
     val versions = toolVersions(root, toolEnvironment(root), buildPlatform(resolution).toolchain, standalone = false)
@@ -138,6 +139,8 @@ object ChipyardBuild {
     checkMakePaths(buildDirectory, simulator.toolchain, runs)
     val directory = runs.resolve(UUID.randomUUID().toString)
     val binary = directory.resolve(simulationBinary)
+    val seed = sys.env.getOrElse("PRESOLVE_RUN_RANDOM_SEED", "1").toInt
+    val timeout = sys.env.get("PRESOLVE_RUN_TIMEOUT_CYCLES").map(_.toLong)
     Files.createDirectories(binary.getParent)
     Files.copy(original, binary)
     val manifest = ResolutionFiles.obj(Vector(
@@ -148,15 +151,16 @@ object ChipyardBuild {
       "payload" -> ResolutionFiles.obj(Vector(
         "file" -> ResolutionFiles.string(original.getFileName.toString),
         "sha256" -> ResolutionFiles.string(FilesSupport.hex(FilesSupport.fileDigest(binary, new Array[Byte](65536)))),
-        "randomSeed" -> "1"))
-    ))
+        "randomSeed" -> seed.toString))
+    ) ++ timeout.map(cycles => "timeoutCycles" -> cycles.toString))
     ResolutionFiles.writeJson(directory.resolve("run.json"), manifest)
 
     info(s"Using Chipyard build: $buildDirectory")
     info(s"Generated Chipyard run: $directory")
     val command = makeCommand(simulator, jobs = 1) ++ Vector(
       "run-binary-fast", "BREAK_SIM_PREREQ=1", "SIM_PREREQ=", s"sim=${simulator.executable}",
-      s"output_dir=${directory.resolve("output")}", s"BINARY=$binary", "RANDOM_SEED=1")
+      s"output_dir=${directory.resolve("output")}", s"BINARY=$binary", s"RANDOM_SEED=$seed") ++
+      timeout.map(cycles => s"TIMEOUT_CYCLES=$cycles")
     val exited = Process(withoutEnvironment(inheritedBuildOverrides) ++ command,
       buildDirectory.resolve(simulatorDirectory).toFile, toolEnvironment(simulator.toolchain): _*)
       .!(ProcessLogger(info, warn))
@@ -262,8 +266,10 @@ object ChipyardBuild {
     }
     val overlay = sbtProjects(buildPlatform(resolution), dependencies.activeNodes, external, dependencies.systemDependencies,
       selection.selected, owner, external.map(node => dependencies.projects(node.id)))
+    val environmentFingerprint = sys.env.get("PRESOLVE_BUILD_ENV_FINGERPRINT")
     val fingerprint = digest(Seq(lockFingerprint, buildName, entryPackage, overlay,
-      LocalInputs.resolve(checkout, generated).fingerprint) ++ versions.map { case (tool, version) => s"$tool=$version" })
+      LocalInputs.resolve(checkout, generated).fingerprint) ++ versions.map { case (tool, version) => s"$tool=$version" } ++
+      environmentFingerprint.map(hash => s"profileEnvironment=$hash"))
     val symbol = if (standalone) "Module" else "System"
     val manifest = Vector(
       "schemaVersion" -> "1",
@@ -277,7 +283,7 @@ object ChipyardBuild {
       "sourceSelection" -> selection.json,
       "aliases" -> dependencies.aliasManifest,
       "payload" -> "null"
-    )
+    ) ++ environmentFingerprint.map(hash => "profileEnvironmentFingerprint" -> ResolutionFiles.string(hash))
     PreparedBuild(fingerprint, entryPackage, overlay, manifest)
   }
 
