@@ -306,7 +306,6 @@ object ChipyardBuild {
     private val byId = nodes.map(node => node.id -> node).toMap
     private val aliases = nodes.filter(node => aliasOf(node).nonEmpty).map(node => node.id -> node).toMap
     private val active = mutable.Set.empty[String]
-    private val byName = mutable.Map.empty[String, String]
     private val importedRoots = mutable.Set.empty[String]
     private val originalPackages = mutable.Map.empty[String, String]
     val projects = mutable.Map.empty[String, SourceSelection.Project]
@@ -356,11 +355,6 @@ object ChipyardBuild {
       val added = Vector.newBuilder[SourceSelection.Project]
       def include(id: String): Unit = if (active.add(id)) {
         val node = byId(id)
-        byName.get(node.name).foreach { previous =>
-          throw new ResolutionException(s"Only one revision of generator '${node.name}' may be selected per experiment. " +
-            s"Selected dependency aliases '$previous' and '$id'.")
-        }
-        byName(node.name) = id
         node.dependencies.foreach(include)
         if (isSourceProject(node)) {
           val project = stage(node)

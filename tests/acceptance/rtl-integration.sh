@@ -69,6 +69,16 @@ function mixed_revisions() {
     python3 "$REPO_ROOT/tests/acceptance/check-mixed-rtl.py" "${filelists[0]}"
     cmp -- "$lock" "$workspace/hardware.lock"
     require_simulation_manifest mixed-boom "$workspace" mixed "$payload"
+    jq -e --slurpfile lock "$lock" '
+      ([.aliases[].alias] | sort) == ["boom_baseline", "boom_experimental"]
+      and all(.aliases[]; . as $alias |
+        .generator == "boom" and .originalPackage == "boom" and .package == .alias
+        and any($lock[0].nodes[]; .id == $alias.alias and .source.checkout.commit == $alias.revision))
+      and (.sourceSelection.activeScalaSources
+        | any(startswith("dependency/boom_baseline:"))
+        and any(startswith("dependency/boom_experimental:")))
+    ' "$ACCEPTANCE_ARTIFACTS/mixed-boom.build.json" >/dev/null ||
+      fail 'The mixed BOOM build did not select both aliased revisions.'
 }
 
 case ${1-} in

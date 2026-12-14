@@ -129,26 +129,43 @@ run_case() {
   done
 
   if [[ $fixture == counter ]]; then
-    printf '%s\n' 'Rejects a counter experiment that selects two revisions and names both aliases.'
+    printf '%s\n' 'Elaborates both aliased counter revisions in one experiment.'
     mkdir -p config/both
     cat >config/both/System.scala <<'SCALA'
 package aliascounter
 
+import chisel3._
 import counter_baseline.{RevisionCounter => BaselineCounter}
 import counter_experimental.{RevisionCounter => ExperimentalCounter}
+import org.chipsalliance.cde.config.Config
 
-class System extends chipyard.RocketConfig
+class System extends Config(new CounterHarness(() => {
+  val baseline = Module(new BaselineCounter)
+  val experimental = Module(new ExperimentalCounter)
+  val observed = Wire(UInt(8.W))
+  observed := baseline.value ^ experimental.value
+  (baseline, observed)
+}) ++ new chipyard.RocketConfig)
 SCALA
-    if run_workspace "$workspace" both 'set hardwareOffline := true' 'hardwareElaborate both'; then
-      fail 'An experiment selected both counter revisions.'
-    fi
-    local diagnostic="$ACCEPTANCE_ARTIFACTS/both.log"
-    grep -Fi 'only one revision' "$diagnostic" >/dev/null &&
-      grep -F 'counter_baseline' "$diagnostic" >/dev/null &&
-      grep -F 'counter_experimental' "$diagnostic" >/dev/null ||
-      fail 'Expected a diagnostic identifying both counter revisions.'
+    run_workspace "$workspace" both 'set hardwareOffline := true' 'hardwareElaborate both'
+    run=$(generated_run both)
+    [[ -n $run && -f $run/run.json ]] || fail 'Missing run manifest for the combined counter experiment.'
+    jq -e --arg lock "$lock_fingerprint" --arg baseline "$revision_a" --arg experimental "$revision_b" '
+      .experiment == "both" and .lockFingerprint == $lock
+      and ([.aliases[] | {alias, revision}] | sort_by(.alias)) == [
+        {alias: "counter_baseline", revision: $baseline},
+        {alias: "counter_experimental", revision: $experimental}
+      ]
+      and (.sourceSelection.activeScalaSources
+        | any(startswith("dependency/counter_baseline:"))
+        and any(startswith("dependency/counter_experimental:")))
+    ' "$run/run.json" >/dev/null || fail 'The combined counter experiment did not select both aliases.'
+    require_rtl_module "$run/chipyard/sims/verilator/generated-src" AliasCounterA
+    require_rtl_module "$run/chipyard/sims/verilator/generated-src" AliasCounterB
     cmp hardware.lock "$ACCEPTANCE_ARTIFACTS/hardware.lock"
     cmp "$plan" "$ACCEPTANCE_ARTIFACTS/plan.json"
+    check_cached_source "$source_a" "$revision_a"
+    check_cached_source "$source_b" "$revision_b"
   fi
 }
 
