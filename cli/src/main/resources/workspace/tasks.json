@@ -39,9 +39,17 @@
       "label": "Chipyard: Build FireSim bitstream",
       "type": "process",
       "command": "presolve",
-      "args": ["--profile", "firesim", "build-firesim"],
+      "args": ["--profile", "firesim", "build"],
       "options": { "cwd": "${workspaceFolder}" },
       "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Chipyard: Run FireSim workload",
+      "type": "process",
+      "command": "presolve",
+      "args": ["--profile", "firesim", "run", "${input:firesimWorkload}"],
+      "options": { "cwd": "${workspaceFolder}" },
       "problemMatcher": []
     },
     {
@@ -74,6 +82,12 @@
       "type": "promptString",
       "description": "Presolve experiment name",
       "default": "baseline"
+    },
+    {
+      "id": "firesimWorkload",
+      "type": "promptString",
+      "description": "FireSim workload JSON path",
+      "default": "./workload.json"
     },
     {
       "id": "elf",

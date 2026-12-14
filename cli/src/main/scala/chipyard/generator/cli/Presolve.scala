@@ -24,22 +24,25 @@ object Presolve {
       |  compile <experiment>        Elaborate an experiment to RTL (alias: elaborate)
       |  standalone                  Elaborate the workspace Module to RTL
       |  build <experiment>          Build a Verilator simulator
+      |  --profile firesim build     Build the configured FireSim image
       |  build-fpga                    Build a bitstream in a configured Chipyard checkout
-      |  build-firesim                 Build bitstreams with a configured FireSim manager
+      |  build-firesim                 Build bitstreams from Chipyard or a configured FireSim manager
       |  software setup              Initialize FireMarshal in the configured Chipyard checkout
       |  software shell              Open Bash with the workspace's Chipyard Conda environment
       |  run <experiment> <elf> [--build <build-dir>]
       |                              Run an ELF with an existing simulator (alias: simulate)
+      |  --profile firesim run <workload.json>
+      |                              Program the selected FPGA and run a FireSim workload
       |
       |Workspace commands look for build.sbt in the current directory and its parents.
       |Elaboration, build, and run commands load .presolve/profiles/<name>.properties
       |and optional overrides from .presolve/local/. The profile defaults to 'default'.
-      |Resolve, verify, compile, standalone, build, software, and run require sbt on PATH.
+      |Dependency, Verilator, and software commands require sbt on PATH.
       |Install the matching plugin with the release installer or run sbt publishLocal from the tool checkout.
       |Resolve before compiling or running. Presolve looks for the pinned Chipyard
       |toolchain under $XDG_DATA_HOME/presolve (default: $HOME/.local/share/presolve).
       |Use CHIPYARD_TOOLCHAIN_PREFIX or hardwareChipyardToolchain in build.sbt to override it.
-      |ELF and build paths are relative to the directory where you invoke presolve.
+      |ELF, workload, and build paths are relative to the invocation directory.
       |""".stripMargin
 
   private val experimentName = "[A-Za-z0-9][A-Za-z0-9_-]*"
@@ -93,24 +96,41 @@ object Presolve {
       }
     case "software" :: "setup" :: Nil => sbt(workspaceRoot(cwd), "hardwareSoftwareSetup")
     case "software" :: "shell" :: Nil => softwareShell(workspaceRoot(cwd))
+    case "setup" :: "firesim" :: Nil => BitstreamBuild.prepareFireSim(cwd, Map.empty)
     case ("compile" | "elaborate") :: name :: Nil =>
       profiled(cwd, profileName, "compile", "elaborate", List(name)) { (profile, environment) =>
         checkExperiment(profile.workspace, name)
         sbt(profile.workspace, s"hardwareElaborate $name", environment = environment)
       }
-    case "build" :: name :: Nil =>
-      profiled(cwd, profileName, "build", "build", List(name)) { (profile, environment) =>
-        checkExperiment(profile.workspace, name)
-        sbt(profile.workspace, s"hardwareBuildSimulator $name", environment = environment)
+    case "build" :: arguments if arguments.size <= 1 =>
+      profiled(cwd, profileName, "build", "build", arguments) { (profile, environment) =>
+        if (profile.usesFireSim) {
+          if (arguments.nonEmpty)
+            throw new IllegalArgumentException("FireSim build takes no experiment argument. Select the recipe in the FireSim build configuration.")
+          BitstreamBuild.firesim(cwd, profile, environment)
+        } else {
+          val name = arguments.headOption.getOrElse(throw new IllegalArgumentException("Usage: presolve build <experiment>"))
+          checkExperiment(profile.workspace, name)
+          sbt(profile.workspace, s"hardwareBuildSimulator $name", environment = environment)
+        }
       }
     case "build-fpga" :: Nil =>
       profiled(cwd, profileName, "build-fpga", "build", Nil)(BitstreamBuild.fpga)
     case "build-firesim" :: Nil =>
-      profiled(cwd, profileName, "build-firesim", "build", Nil)(BitstreamBuild.firesim)
-    case ("run" | "simulate") :: (arguments @ (name :: elf :: extra))
-        if extra.isEmpty || (extra.size == 2 && extra.head == "--build") =>
+      profiled(cwd, profileName, "build-firesim", "build", Nil) { (profile, environment) =>
+        BitstreamBuild.firesim(cwd, profile, environment)
+      }
+    case ("run" | "simulate") :: arguments =>
       profiled(cwd, profileName, "run", "run", arguments) { (profile, environment) =>
-        simulate(cwd, profile.workspace, name, elf, extra.lastOption, environment)
+        if (profile.usesFireSim) arguments match {
+          case workload :: Nil => BitstreamBuild.runFireSim(cwd, profile, cwd.resolve(workload).normalize(), environment)
+          case _ => throw new IllegalArgumentException("Usage: presolve --profile <firesim-profile> run <workload.json>")
+        } else arguments match {
+          case name :: elf :: Nil => simulate(cwd, profile.workspace, name, elf, None, environment)
+          case name :: elf :: "--build" :: directory :: Nil =>
+            simulate(cwd, profile.workspace, name, elf, Some(directory), environment)
+          case _ => throw new IllegalArgumentException("Usage: presolve run <experiment> <elf> [--build <build-dir>]")
+        }
       }
     case _ =>
       Console.err.println("presolve: Unknown command or incorrect arguments. See presolve --help.")
@@ -156,7 +176,9 @@ object Presolve {
   /** Runs workspace scripts in order. A post script receives the command's exit status even on failure. */
   private def profiled(cwd: Path, name: Option[String], command: String, phase: String, arguments: List[String])
       (builtIn: (WorkspaceProfile, Map[String, String]) => Int): Int = {
-    val profile = WorkspaceProfile.load(workspaceRoot(cwd), name.getOrElse("default"))
+    val profile = WorkspaceProfile.load(workspaceRoot(cwd), name.getOrElse("default"),
+      Set("build", "run", "build-firesim")(command) && name.contains("firesim") &&
+        BitstreamCheckout.enclosingFireSimCheckout(cwd).nonEmpty)
     val environment = profile.environment(phase)
     val provenance = Map("PRESOLVE_PROFILE" -> profile.name, "PRESOLVE_COMMAND" -> command,
       "PRESOLVE_WORKSPACE" -> profile.workspace.toString, "PRESOLVE_INVOCATION_DIR" -> cwd.toString)
@@ -175,11 +197,11 @@ object Presolve {
     if (preStatus != 0) return preStatus
     val status = profile.hook(command, "replace").fold {
       val settings = command match {
-        case "compile" | "standalone" | "build" =>
+        case "compile" | "standalone" | "build" if command != "build" || !profile.usesFireSim =>
           val jobs = profile.number(s"$phase.jobs", 1, Int.MaxValue)
             .orElse(profile.number("elaborate.jobs", 1, Int.MaxValue))
           buildEnvironment(profile, phase) ++ jobs.map("PRESOLVE_BUILD_JOBS" -> _)
-        case "run" =>
+        case "run" if !profile.usesFireSim =>
           buildEnvironment(profile, "build") ++
             profile.number("run.randomSeed", 0, Int.MaxValue).map("PRESOLVE_RUN_RANDOM_SEED" -> _) ++
             profile.number("run.timeoutCycles", 1, Long.MaxValue).map("PRESOLVE_RUN_TIMEOUT_CYCLES" -> _)
@@ -236,7 +258,7 @@ object Presolve {
     }
   }
 
-  private def start(workspace: Path, arguments: Seq[String], environment: Map[String, String]): Int = {
+  private[cli] def start(workspace: Path, arguments: Seq[String], environment: Map[String, String]): Int = {
     val process = new ProcessBuilder(arguments.asJava).directory(workspace.toFile).inheritIO()
     process.environment().putAll(environment.asJava)
     process.start().waitFor()

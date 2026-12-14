@@ -15,7 +15,9 @@ Use **Actions → Chipyard Generator CI → Run workflow** and choose an entry f
 
 The generator simulation suite checks the elaborated counter width and custom BTB dimensions in the build's `run.json`.
 
+Run `sbt cli/stage` and `bash tests/acceptance/bitstream-backends.sh` to check the FPGA and FireSim launchers locally. The test uses temporary Git repositories and stand-ins for the build tools. It exercises FireSim setup, profile-based builds, FPGA programming and workload command ordering, UART collection, and pass marker checking. The mock workload test needs Python 3 with PyYAML.
+
 ## Pending interfaces
 
-- FireSim needs a public entry point for running an experiment and reporting the functional result of a representative workload.
+- FireSim still needs an end-to-end run with the chosen workload and bitstream on Idun's Alveo V80.
 - Synthesis needs a public entry point for synthesizing an experiment and reporting the resulting netlist or synthesis report.

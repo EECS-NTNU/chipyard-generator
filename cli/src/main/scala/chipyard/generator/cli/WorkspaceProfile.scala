@@ -10,6 +10,12 @@ private final case class WorkspaceProfile(name: String, workspace: Path, private
 
   def path(key: String): Option[Path] = get(key).map(value => workspace.resolve(value).normalize())
 
+  def usesFireSim: Boolean = get("backend").getOrElse(if (name == "firesim") "firesim" else "verilator") match {
+    case "firesim" => true
+    case "verilator" => false
+    case value => throw new IllegalArgumentException(s"Unknown backend '$value' in profile '$name'.")
+  }
+
   def number(key: String, minimum: Long, maximum: Long): Option[String] = get(key).map { value =>
     if (!scala.util.Try(value.toLong).toOption.exists(number => number >= minimum && number <= maximum))
       throw new IllegalArgumentException(s"Profile '$name' requires $key to be an integer from $minimum to $maximum.")
@@ -35,18 +41,19 @@ private object WorkspaceProfile {
   private val reservedEnvironment = Set("PRESOLVE_PROFILE", "PRESOLVE_COMMAND", "PRESOLVE_WORKSPACE",
     "PRESOLVE_INVOCATION_DIR", "PRESOLVE_EXIT_STATUS", "PRESOLVE_BUILD_JOBS", "PRESOLVE_BUILD_ENV_FINGERPRINT",
     "PRESOLVE_RUN_RANDOM_SEED", "PRESOLVE_RUN_TIMEOUT_CYCLES", "PRESOLVE_VIVADO_EXECUTABLE")
-  private val options = Set("elaborate.jobs", "build.jobs", "run.randomSeed", "run.timeoutCycles",
-    "fpga.checkout", "fpga.board", "fpga.config", "fpga.configPackage", "firesim.manager",
-    "firesim.buildConfig", "firesim.buildRecipes", "vivado.executable", "vivado.settings")
+  private val options = Set("backend", "elaborate.jobs", "build.jobs", "run.randomSeed", "run.timeoutCycles",
+    "fpga.checkout", "fpga.board", "fpga.config", "fpga.configPackage", "firesim.checkout", "firesim.manager",
+    "firesim.buildConfig", "firesim.buildRecipes", "firesim.runtimeConfig", "firesim.hwdb", "firesim.passMarker",
+    "vivado.executable", "vivado.settings")
 
-  def load(workspace: Path, name: String): WorkspaceProfile = {
+  def load(workspace: Path, name: String, allowMissing: => Boolean): WorkspaceProfile = {
     if (!name.matches(profileName))
       throw new IllegalArgumentException(s"Invalid profile name '$name'.")
     val root = workspace.resolve(".presolve")
     def layers(profile: String): Seq[Path] =
       Seq(root.resolve(s"profiles/$profile.properties"), root.resolve(s"local/$profile.properties"))
     val selected = layers(name)
-    if (name != "default" && !selected.exists(Files.exists(_)))
+    if (name != "default" && !selected.exists(Files.exists(_)) && !allowMissing)
       throw new IllegalArgumentException(s"Profile '$name' does not exist under $root/profiles or $root/local.")
     val files = if (name == "default") selected else layers("default") ++ selected
     val settings = files.filter(Files.exists(_)).foldLeft(Map.empty[String, String]) { (merged, path) =>
