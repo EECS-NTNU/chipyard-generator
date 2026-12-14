@@ -5,6 +5,7 @@
 !project/build.properties
 !cli/
 !cli/presolve
+!cli/presolve-chipyard
 !cli/src/
 !cli/src/**
 !plugin/
@@ -19,6 +20,7 @@
 !resolver/src/test/**
 !containers/
 !containers/sbt-repositories
+!containers/setup-shared-toolchain.sh
 !tests/
 !tests/acceptance/
 !tests/acceptance/install-toolchain.sh

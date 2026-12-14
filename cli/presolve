@@ -11,4 +11,17 @@ while [ -L "$launcher" ]; do
     esac
 done
 directory=$(CDPATH= cd -- "$(dirname -- "$launcher")" && pwd)
+container_image=${PRESOLVE_CONTAINER_IMAGE:-}
+if [ -z "$container_image" ] && [ -r "$directory/container-image" ]; then
+    container_image=$(cat "$directory/container-image")
+fi
+if [ -n "$container_image" ]; then
+    case ${1:-} in
+        ''|-h|--help|help|--version|create-project) ;;
+        *)
+            export PRESOLVE_CONTAINER_IMAGE="$container_image"
+            exec "$directory/presolve-chipyard" "$@"
+            ;;
+    esac
+fi
 exec "${JAVA_HOME:+$JAVA_HOME/bin/}java" -cp "$directory/lib/*" chipyard.generator.cli.Presolve "$@"
