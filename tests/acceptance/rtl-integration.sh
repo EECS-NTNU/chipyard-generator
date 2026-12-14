@@ -55,11 +55,11 @@ function mixed_revisions() {
     run_packaged_tool "$workspace" mixed-boom-build build mixed
     run_packaged_tool "$workspace" mixed-boom run mixed "$payload"
     simulation_passed "$ACCEPTANCE_ARTIFACTS/mixed-boom.log"
-    local log="$ACCEPTANCE_ARTIFACTS/mixed-boom.log"
-    grep -E 'cpu@0[[:space:]]*\{' "$log"
-    grep -E 'cpu@1[[:space:]]*\{' "$log"
-    grep -E 'pmu@40001000[[:space:]]*\{' "$log"
-    if grep -E 'pmu@40000000[[:space:]]*\{' "$log"; then
+    local device_tree_log="$ACCEPTANCE_ARTIFACTS/mixed-boom-build.log"
+    grep -E 'cpu@0[[:space:]]*\{' "$device_tree_log"
+    grep -E 'cpu@1[[:space:]]*\{' "$device_tree_log"
+    grep -E 'pmu@40001000[[:space:]]*\{' "$device_tree_log"
+    if grep -E 'pmu@40000000[[:space:]]*\{' "$device_tree_log"; then
         fail "The pre-PMU BOOM hart unexpectedly exposes a PMU"
     fi
     run=$(generated_run mixed-boom)
