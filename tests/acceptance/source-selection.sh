@@ -28,10 +28,15 @@ presolve create-project "$scaffold" > "$ACCEPTANCE_ARTIFACTS/scaffold.log" 2>&1
 version=$(presolve --version)
 jq -e --arg tag "v${version//+/_}" '.image | endswith("/presolve-dev:" + $tag)' \
     "$scaffold/.devcontainer/devcontainer.json"
-jq -e 'any(.tasks[]; .args[0] == "build" and .group.isDefault? == true) and
-       any(.tasks[]; .args[0] == "build" and .options.env.EXTRA_SIM_CXXFLAGS? == "-g -Og") and
-       any(.tasks[]; .args[0] == "run") and any(.inputs[]; .id == "experiment" and .default == "baseline")' \
+jq -e 'any(.tasks[]; .args == ["--profile", "${input:profile}", "build", "${input:experiment}"] and
+                     .group.isDefault? == true) and
+       any(.tasks[]; .args == ["--profile", "verilator-debug", "build", "${input:experiment}"]) and
+       any(.tasks[]; .args == ["--profile", "${input:profile}", "run", "${input:experiment}", "${input:elf}"]) and
+       any(.inputs[]; .id == "profile" and .default == "default") and
+       any(.inputs[]; .id == "experiment" and .default == "baseline")' \
     "$scaffold/.vscode/tasks.json"
+grep -Fxq 'build.env.EXTRA_SIM_CXXFLAGS=-g -Og' \
+    "$scaffold/.presolve/profiles/verilator-debug.properties"
 jq -e 'any(.configurations[]; .type == "cppdbg" and .request == "launch" and .MIMode == "gdb")' \
     "$scaffold/.vscode/launch.json"
 rm -rf -- "$scaffold/config"

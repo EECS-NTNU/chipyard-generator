@@ -55,11 +55,11 @@ function mixed_revisions() {
     run_packaged_tool "$workspace" mixed-boom-build build mixed
     run_packaged_tool "$workspace" mixed-boom run mixed "$payload"
     simulation_passed "$ACCEPTANCE_ARTIFACTS/mixed-boom.log"
-    local log="$ACCEPTANCE_ARTIFACTS/mixed-boom.log"
-    grep -E 'cpu@0[[:space:]]*\{' "$log"
-    grep -E 'cpu@1[[:space:]]*\{' "$log"
-    grep -E 'pmu@40001000[[:space:]]*\{' "$log"
-    if grep -E 'pmu@40000000[[:space:]]*\{' "$log"; then
+    local device_tree_log="$ACCEPTANCE_ARTIFACTS/mixed-boom-build.log"
+    grep -E 'cpu@0[[:space:]]*\{' "$device_tree_log"
+    grep -E 'cpu@1[[:space:]]*\{' "$device_tree_log"
+    grep -E 'pmu@40001000[[:space:]]*\{' "$device_tree_log"
+    if grep -E 'pmu@40000000[[:space:]]*\{' "$device_tree_log"; then
         fail "The pre-PMU BOOM hart unexpectedly exposes a PMU"
     fi
     run=$(generated_run mixed-boom)
@@ -69,6 +69,16 @@ function mixed_revisions() {
     python3 "$REPO_ROOT/tests/acceptance/check-mixed-rtl.py" "${filelists[0]}"
     cmp -- "$lock" "$workspace/hardware.lock"
     require_simulation_manifest mixed-boom "$workspace" mixed "$payload"
+    jq -e --slurpfile lock "$lock" '
+      ([.aliases[].alias] | sort) == ["boom_baseline", "boom_experimental"]
+      and all(.aliases[]; . as $alias |
+        .generator == "boom" and .originalPackage == "boom" and .package == .alias
+        and any($lock[0].nodes[]; .id == $alias.alias and .source.checkout.commit == $alias.revision))
+      and (.sourceSelection.activeScalaSources
+        | any(startswith("dependency/boom_baseline:"))
+        and any(startswith("dependency/boom_experimental:")))
+    ' "$ACCEPTANCE_ARTIFACTS/mixed-boom.build.json" >/dev/null ||
+      fail 'The mixed BOOM build did not select both aliased revisions.'
 }
 
 case ${1-} in
