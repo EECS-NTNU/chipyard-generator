@@ -1,6 +1,6 @@
 package chipyard.generator.cli
 
-import java.io.IOException
+import java.io.{IOException, StringWriter}
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{FileAlreadyExistsException, Files, Path}
 import java.util.{Locale, Properties}
@@ -9,7 +9,7 @@ import scala.io.Source
 import scala.util.control.NonFatal
 
 private object WorkspaceTemplate {
-  private lazy val chipyardCommit = {
+  lazy val chipyardCommit: String = {
     val revision = Source.fromResource("chipyard-revision")
     try revision.mkString.trim
     finally revision.close()
@@ -155,19 +155,42 @@ private object WorkspaceTemplate {
            |
            |### Build FPGA and FireSim bitstreams
            |
-           |Run `presolve --profile fpga build-fpga` or `presolve --profile firesim build-firesim`
+           |Run `presolve --profile fpga build-fpga` or `presolve --profile firesim build`
            |from the workspace. The VS Code tasks invoke the same commands on the task host.
            |
-           |- Set `fpga.checkout` to your writable Chipyard checkout. The default board is `vcu118`.
-           |  For a custom design, make its sources available in that checkout and set `fpga.config`
-           |  and `fpga.configPackage` to select its board-compatible configuration.
-           |- Set `firesim.manager` to your configured FireSim manager directory. It uses
-           |  `deploy/config_build.yaml` and `deploy/config_build_recipes.yaml` there by default.
-           |  Override those with `firesim.buildConfig` and `firesim.buildRecipes`.
-           |- Set `vivado.settings` to the Vivado setup script or `vivado.executable` to its executable,
-           |  using paths visible on the build host. Configure Vivado directly on remote FireSim build hosts.
+           |Workspace creation records a matching writable Chipyard installation in the ignored
+           |`.presolve/local/fpga.properties` and `.presolve/local/firesim.properties` files when it
+           |finds one through `CHIPYARD_TOOLCHAIN_PREFIX` or the default Presolve install location.
+           |You can create or edit these local files to select a different checkout.
+           |
+           |- Set `fpga.checkout` to a writable Chipyard checkout. The default board, `vcu118`, uses
+           |  Vivado. Set `vivado.settings` or `vivado.executable` if needed. The `datastorm` board
+           |  uses `quartus_sh` on the build PATH. Use `fpga.config` and `fpga.configPackage` to select
+           |  a board-compatible configuration available to the checkout.
+           |- Set `firesim.checkout` to a Chipyard checkout, or run from inside Chipyard. The first
+           |  build initializes FireSim as needed using the checkout's `env.sh` and setup script.
+           |  Later builds reuse that environment. Set `firesim.manager` to override the selection
+           |  and use an existing standalone manager.
+           |- Configure the FireSim platform, build farm, and recipes in the manager's
+           |  `deploy/config_build.yaml` and `deploy/config_build_recipes.yaml`, or set
+           |  `firesim.buildConfig` and `firesim.buildRecipes` to select your own files. Templates
+           |  are available in `deploy/sample-backup-configs/`. Configure Vivado directly on
+           |  remote FireSim build hosts.
+           |- Set `firesim.runtimeConfig` and `firesim.hwdb` to select the run farm and hardware
+           |  image. Run `presolve --profile firesim run ./workload.json` to program the selected
+           |  FPGA and collect the workload's UART log. Set `firesim.passMarker` to require a
+           |  specific UART message. Install boot binaries and disk images in the FireSim manager
+           |  with FireMarshal before launching the workload.
            |""".stripMargin
-    )
+    ) ++ BitstreamCheckout.managed(chipyardCommit).toVector.flatMap { checkout =>
+      Vector("fpga", "firesim").map { backend =>
+        val properties = new Properties()
+        properties.setProperty(s"$backend.checkout", checkout.toString)
+        val writer = new StringWriter()
+        properties.store(writer, null)
+        s".presolve/local/$backend.properties" -> writer.toString
+      }
+    }
 
     try Files.createDirectory(workspace)
     catch {

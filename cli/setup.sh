@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ ${1:-} == --help || ${1:-} == -h ]]; then
-    printf '%s\n' 'Usage: bash cli/setup.sh' 'Interactively install presolve and configure a Chipyard toolchain.'
-    exit 0
-fi
-if (( $# )); then
-    printf '%s\n' 'Usage: bash cli/setup.sh' >&2
-    exit 2
-fi
+case $#:${1:-} in
+    0:) include_firesim=false ;;
+    1:--include-firesim) include_firesim=true ;;
+    1:--help|1:-h)
+        printf '%s\n' 'Usage: bash cli/setup.sh [--include-firesim]' \
+            'Interactively install Presolve and configure a Chipyard toolchain.' \
+            '--include-firesim also prepares FireSim in a writable, pinned native Chipyard checkout.'
+        exit 0
+        ;;
+    *) printf '%s\n' 'Usage: bash cli/setup.sh [--include-firesim]' >&2; exit 2 ;;
+esac
 
 repo=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 stage="$repo/cli/target/stage"
@@ -319,6 +322,14 @@ while [[ -z $toolchain && -z $container_image ]]; do
     esac
 done
 
+if [[ $include_firesim == true ]]; then
+    [[ -n $toolchain ]] || fail '--include-firesim requires a native Chipyard toolchain.'
+    checkout=$(pinned_checkout "$(dirname -- "$toolchain")") ||
+        fail '--include-firesim requires the toolchain to reside in the pinned Chipyard checkout.'
+    printf 'Preparing FireSim in %s.\n' "$checkout"
+    (cd -- "$checkout" && "$stage/presolve" setup firesim) || fail 'FireSim setup failed. See the output above.'
+fi
+
 activation_tmp=$(mktemp "$activation.XXXXXX")
 trap 'rm -f -- "$activation_tmp"' EXIT
 {
@@ -345,7 +356,7 @@ workspace=''
 if confirm 'Create a workspace now?'; then
     if read -r -p 'Workspace directory [my-accelerator]: ' workspace; then
         workspace=${workspace:-my-accelerator}
-        "$stage/presolve" create-project "$workspace" || workspace=''
+        CHIPYARD_TOOLCHAIN_PREFIX="$toolchain" "$stage/presolve" create-project "$workspace" || workspace=''
         if [[ -n $workspace ]] && confirm 'Run presolve resolve now? This may download Chipyard sources.'; then
             (cd -- "$workspace" && PRESOLVE_CONTAINER_IMAGE="$container_image" "$stage/presolve" resolve) ||
                 printf 'Resolution did not complete. Retry presolve resolve from your workspace.\n' >&2
