@@ -346,7 +346,7 @@ configure_shell_startup
 if [[ -n $toolchain ]]; then
     printf 'Using Chipyard toolchain at %s.\n' "$toolchain"
 elif [[ -n $container_image ]]; then
-    printf 'Using the Chipyard container image %s. Run presolve toolchain setup to install Chipyard in the persistent share directory.\n' "$container_image"
+    printf 'Using the Chipyard container image %s. Run presolve toolchain setup to install Chipyard in persistent container storage.\n' "$container_image"
 else
     printf 'You can create and resolve workspaces now. Set CHIPYARD_TOOLCHAIN_PREFIX before compiling or simulating.\n'
 fi

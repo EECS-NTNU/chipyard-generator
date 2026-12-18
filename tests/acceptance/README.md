@@ -5,7 +5,7 @@ Use **Actions → Chipyard Generator CI → Run workflow** and choose an entry f
 | Suite | Acceptance checks |
 | --- | --- |
 | [Rocket reference](rocket-reference.sh) | Run the upstream Rocket simulation with the reference payload. Verify the payload checksum, submodule pins, and toolchain versions. |
-| Resolver and workspace checks | Run the resolver assertions and workspace migration checks, including discovered steps, rollback, and conflict choices, then resolve and verify independently copied local and Git workspaces. Compare lockfiles byte for byte, including after offline verification of the Git fixture. |
+| Resolver and workspace checks | Run the resolver assertions, workspace migration checks, and Docker launcher mount checks, then resolve and verify independently copied local and Git workspaces. Compare lockfiles byte for byte, including after offline verification of the Git fixture. |
 | [Workspace builds](workspace-builds.sh) | Run the reference payload in an external workspace. Check the local and Git counters in generated RTL before and after removing generated hardware outputs. |
 | [Chipyard submodules](chipyard-submodules.sh) | Run stock Rocket with the default submodules, elaborate Gemmini after opting in, and verify submodule stubs and reproducible pins. |
 | [Source selection](source-selection.sh) | Build standalone modules and the baseline and selected systems. Check recursive imports, passive integration classes, diagnostics for broken and undeclared adapters, and the baseline RTL, classpath, and lockfile after switching back with warm caches. |

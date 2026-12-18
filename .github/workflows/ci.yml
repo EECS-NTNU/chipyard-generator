@@ -88,6 +88,9 @@ jobs:
             --mount "type=bind,source=$GITHUB_WORKSPACE/tests/acceptance,target=/acceptance,readonly" \
             chipyard-workspace-ci bash /acceptance/workspace-upgrade.sh /build/cli/src/main/resources/workspace
 
+      - name: Check container mounts
+        run: bash tests/acceptance/container-mounts.sh
+
       - name: Verify local and Git workspaces
         shell: bash
         run: |

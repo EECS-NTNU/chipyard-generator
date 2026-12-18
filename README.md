@@ -21,7 +21,7 @@ presolve create-project my-accelerator
 cd my-accelerator
 ```
 
-For Docker, run `presolve toolchain setup` once now to install the pinned Chipyard checkout and toolchain in a persistent host directory. For native builds, setup selects or installs the toolchain.
+For Docker, run `presolve toolchain setup` once now to install the pinned Chipyard checkout and toolchain. Presolve stores the toolchain, cache, and workspace build outputs in Docker volumes on macOS and Linux, so build intermediates use the container's filesystem rules. Project sources and `hardware.lock` remain on the host. Set `PRESOLVE_CONTAINER_STORAGE=bind` to use host directories for all of these instead. For native builds, setup selects or installs the toolchain.
 
 ```sh
 presolve resolve
@@ -160,7 +160,7 @@ Set `CHIPYARD_TOOLCHAIN_PREFIX` or the sbt setting `hardwareChipyardToolchain` t
 
 ### Container image and releases
 
-For direct Docker or Podman commands, bind mounts, and persistent toolchain setup, see [Run Presolve directly in a container](docs/runtime-container.md). Guided setup and `install.sh --container` handle these details for normal use.
+For direct Docker or Podman commands, storage options, and persistent toolchain setup, see [Run Presolve directly in a container](docs/runtime-container.md). Guided setup and `install.sh --container` handle these details for normal use.
 
 To publish a release, update the version in `build.sbt` on `main`, then run **Actions → Release Presolve → Run workflow**. After full CI, the workflow creates a draft tagged `v<version>` with an archive and matching `presolve-dev` and `presolve-runtime` Linux amd64 images. Review the draft and publish it; set package visibility to public if anonymous pulls are needed. To package locally, run `sbt cli/dist` with `tar` on `PATH`. [GitHub Packages visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
 

@@ -1,6 +1,8 @@
 # Run Presolve directly in a container
 
-The `presolve` launcher handles container mounts when you choose Docker during [guided setup](../README.md#get-started). Use this procedure when you need to invoke a released runtime image directly with Docker or Podman on Linux x86-64. The image contains Presolve, its sbt plugin, Conda, and the tools needed to install the pinned Chipyard toolchain.
+The `presolve` launcher handles container mounts when you choose Docker during [guided setup](../README.md#get-started). By default, it uses named Docker volumes for `/cache`, `/share`, `/workspace/target`, and `/workspace/project/target`. The two build-output volumes have names derived from the workspace's absolute path, so separate projects do not share outputs. Source files and `hardware.lock` remain on the host through the `/workspace` bind mount. Existing host `target/` directories are hidden inside the container while volume storage is selected. To use host directories for the cache, toolchain, and build outputs, set `PRESOLVE_CONTAINER_STORAGE=bind` when invoking Presolve.
+
+Use the procedure below when you need to invoke a released runtime image directly with Docker or Podman on Linux x86-64. It shows bind mounts explicitly; adjust the mounts if you want named volumes. The image contains Presolve, its sbt plugin, Conda, and the tools needed to install the pinned Chipyard toolchain.
 
 Pull the matching release image. On a Docker host, set `engine=docker`; on a Podman host, keep `engine=podman`. To build from a development checkout instead, set `image=presolve-runtime` and run `TMPDIR=/tmp "$engine" build --platform linux/amd64 --target runtime -t "$image" .` from that checkout.
 

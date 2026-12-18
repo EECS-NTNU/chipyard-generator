@@ -24,17 +24,54 @@ if [[ -n $relative && $relative != /* ]]; then
     relative=/$relative
 fi
 workdir=/workspace$relative
-cache=${XDG_CACHE_HOME:-$HOME/.cache}/presolve-container
-share=${XDG_DATA_HOME:-$HOME/.local/share}
-mkdir -p -- "$cache/tmp" "$cache/conda/pkgs" "$share"
-cache=$(CDPATH= cd -- "$cache" && pwd -P)
-share=$(CDPATH= cd -- "$share" && pwd -P)
+storage=${PRESOLVE_CONTAINER_STORAGE:-volume}
+workspace_id=''
+case $storage in
+volume)
+    cache_mount=type=volume,source=presolve-container-cache,target=/cache
+    share_mount=type=volume,source=presolve-container-share,target=/share
+    if [[ -f $workspace/build.sbt ]]; then
+        workspace_id=$(printf '%s' "$workspace" | git hash-object --stdin)
+        mkdir -p -- "$workspace/target" "$workspace/project/target"
+    fi
+    ;;
+bind)
+    cache=${XDG_CACHE_HOME:-$HOME/.cache}/presolve-container
+    share=${XDG_DATA_HOME:-$HOME/.local/share}
+    mkdir -p -- "$cache/tmp" "$cache/conda/pkgs" "$share"
+    cache=$(CDPATH= cd -- "$cache" && pwd -P)
+    share=$(CDPATH= cd -- "$share" && pwd -P)
+    cache_mount="type=bind,source=$cache,target=/cache"
+    share_mount="type=bind,source=$share,target=/share"
+    ;;
+*)
+    printf 'presolve: PRESOLVE_CONTAINER_STORAGE must be volume or bind.\n' >&2
+    exit 2
+    ;;
+esac
+container_mounts=(--mount "$cache_mount" --mount "$share_mount")
+if [[ -n $workspace_id ]]; then
+    container_mounts+=(
+        --mount "type=volume,source=presolve-workspace-$workspace_id-target,target=/workspace/target"
+        --mount "type=volume,source=presolve-workspace-$workspace_id-project-target,target=/workspace/project/target")
+fi
 
 run_options=(--rm --platform linux/amd64 --read-only
     --tmpfs /tmp:exec,mode=1777 --user "$(id -u):$(id -g)"
     --workdir "$workdir")
 if [[ -t 0 && -t 1 ]]; then
     run_options+=(-it)
+fi
+if [[ $storage == volume ]]; then
+    docker run --rm --platform linux/amd64 --read-only --user 0:0 \
+        --entrypoint /bin/sh \
+        "${container_mounts[@]}" \
+        "$image" -c 'mkdir -p /cache/tmp /cache/conda/pkgs /share/presolve
+            chown "$1" /cache /cache/tmp /cache/conda /cache/conda/pkgs /share /share/presolve
+            for path in /workspace/target /workspace/project/target; do
+                if [ -d "$path" ]; then chown "$1" "$path"; fi
+            done' \
+        sh "$(id -u):$(id -g)"
 fi
 if [[ $# == 2 && $1 == toolchain && $2 == setup ]]; then
     run_options+=(--entrypoint /opt/presolve/setup-shared-toolchain.sh)
@@ -43,6 +80,5 @@ fi
 
 exec docker run "${run_options[@]}" \
     --mount "type=bind,source=$workspace,target=/workspace" \
-    --mount "type=bind,source=$cache,target=/cache" \
-    --mount "type=bind,source=$share,target=/share" \
+    "${container_mounts[@]}" \
     "$image" "$@"
