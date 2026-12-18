@@ -18,6 +18,8 @@ object Presolve {
       |
       |Commands
       |  create-project <directory>   Create a workspace with a Rocket baseline
+      |  upgrade-project [version]    Apply migrations through a layout version (default: latest)
+      |  downgrade-project [version]  Restore a layout version (default: one step)
       |  toolchain setup              Install Chipyard into the Docker share directory
       |  experiments                  List available experiment names
       |  resolve                      Create or update hardware.lock
@@ -75,6 +77,18 @@ object Presolve {
       WorkspaceTemplate.create(workspace)
       println(s"Created workspace at $workspace")
       println("Run presolve resolve from the workspace to generate hardware.lock.")
+      0
+    case "upgrade-project" :: arguments if arguments.size <= 1 =>
+      val workspace = workspaceRoot(cwd, warn = false)
+      val changes = WorkspaceMigration.upgrade(workspace, arguments.headOption)
+      if (changes.isEmpty) println(s"Workspace is up to date: $workspace")
+      else changes.foreach(println)
+      0
+    case "downgrade-project" :: arguments if arguments.size <= 1 =>
+      val workspace = workspaceRoot(cwd, warn = false)
+      val changes = WorkspaceMigration.downgrade(workspace, arguments.headOption)
+      if (changes.isEmpty) println(s"Workspace is already at the requested layout: $workspace")
+      else changes.foreach(println)
       0
     case "toolchain" :: "setup" :: Nil =>
       Console.err.println("presolve: Toolchain setup requires the Docker image selected by setup.sh.")
@@ -233,11 +247,11 @@ object Presolve {
     }
   }
 
-  private def workspaceRoot(cwd: Path): Path = {
+  private def workspaceRoot(cwd: Path, warn: Boolean = true): Path = {
     val workspace = Iterator.iterate(cwd)(_.getParent).takeWhile(_ != null)
       .find(directory => Files.isRegularFile(directory.resolve("build.sbt")))
       .getOrElse(throw new IllegalArgumentException(s"No build.sbt found at or above $cwd."))
-    ToolCompatibility.warning(workspace).foreach(message => Console.err.println(s"presolve: warning: $message"))
+    if (warn) ToolCompatibility.warning(workspace).foreach(message => Console.err.println(s"presolve: warning: $message"))
     workspace
   }
 

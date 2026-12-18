@@ -79,7 +79,14 @@ jobs:
           docker run --rm chipyard-workspace-ci sbt -batch \
             'resolver/Test/runMain chipyard.generator.ResolverChecks' \
             'resolver/Test/runMain chipyard.generator.SourceSelectionChecks' \
-            'resolver/Test/runMain chipyard.generator.AliasNamespaceChecks'
+            'resolver/Test/runMain chipyard.generator.AliasNamespaceChecks' \
+            'cli/Test/runMain chipyard.generator.cli.MigrationDiscoveryChecks'
+
+      - name: Check workspace upgrades
+        run: |
+          docker run --rm \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/tests/acceptance,target=/acceptance,readonly" \
+            chipyard-workspace-ci bash /acceptance/workspace-upgrade.sh /build/cli/src/main/resources/workspace
 
       - name: Verify local and Git workspaces
         shell: bash

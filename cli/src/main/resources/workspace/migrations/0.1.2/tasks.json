@@ -1,0 +1,99 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Presolve: Resolve",
+      "type": "process",
+      "command": "presolve",
+      "args": ["resolve"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Presolve: Elaborate RTL",
+      "type": "process",
+      "command": "presolve",
+      "args": ["--profile", "${input:profile}", "compile", "${input:experiment}"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Presolve: Build Verilator",
+      "type": "process",
+      "command": "presolve",
+      "args": ["--profile", "${input:profile}", "build", "${input:experiment}"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Chipyard: Build FPGA bitstream",
+      "type": "process",
+      "command": "presolve",
+      "args": ["--profile", "fpga", "build-fpga"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Chipyard: Build FireSim bitstream",
+      "type": "process",
+      "command": "presolve",
+      "args": ["--profile", "firesim", "build"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Chipyard: Run FireSim workload",
+      "type": "process",
+      "command": "presolve",
+      "args": ["--profile", "firesim", "run", "${input:firesimWorkload}"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Presolve: Build simulator with debug symbols",
+      "type": "process",
+      "command": "presolve",
+      "args": ["--profile", "verilator-debug", "build", "${input:experiment}"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Presolve: Run ELF",
+      "type": "process",
+      "command": "presolve",
+      "args": ["--profile", "${input:profile}", "run", "${input:experiment}", "${input:elf}"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "profile",
+      "type": "promptString",
+      "description": "Presolve workspace profile",
+      "default": "default"
+    },
+    {
+      "id": "experiment",
+      "type": "promptString",
+      "description": "Presolve experiment name",
+      "default": "baseline"
+    },
+    {
+      "id": "firesimWorkload",
+      "type": "promptString",
+      "description": "FireSim workload JSON path",
+      "default": "./workload.json"
+    },
+    {
+      "id": "elf",
+      "type": "promptString",
+      "description": "RISC-V ELF path (absolute or relative to the workspace)",
+      "default": "./program.elf"
+    }
+  ]
+}

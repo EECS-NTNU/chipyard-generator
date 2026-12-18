@@ -11,7 +11,7 @@ Open the generated workspace in VS Code and choose **Dev Containers: Reopen in C
 | `build.sbt` | Enables `ChipyardPlugin` and declares workspace-wide settings, including `chipyardVersion` and `hardwareDependencies`. |
 | `project/build.properties` | Pins the sbt version. |
 | `project/plugins.sbt` | Declares the Chipyard Generator sbt plugin and its version. |
-| `.presolve/tool-version` | Records the Presolve tool version whose workspace layout this project uses. It changes when a release requires a workspace lift. Workspace commands warn and continue if the marker is missing or incompatible. |
+| `.presolve/tool-version` | Records the Presolve workspace layout version. Workspace commands warn when it is missing or incompatible. `presolve upgrade-project [version]` applies newer migrations through the requested layout, or all of them by default. `presolve downgrade-project [version]` restores the requested older layout, or reverses one step by default. Each upgrade records its edits under `.presolve/migrations/<version>/` for rollback. |
 | `src/main/scala/` | Holds shared Chisel and Scala sources, including the starter `Module.scala`. |
 | `src/test/scala/` | Directory scaffolded for Scala tests. |
 | `config/<experiment>/System.scala` | Defines the experiment's top-level `System` class in a named Scala package. For Chipyard experiments, `System` extends Chipyard's `Config` directly or through another config. Put experiment-specific helpers in the same experiment directory. |

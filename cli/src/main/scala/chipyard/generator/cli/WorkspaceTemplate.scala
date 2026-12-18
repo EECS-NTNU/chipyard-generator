@@ -31,6 +31,13 @@ private object WorkspaceTemplate {
     finally source.close()
   }
 
+  private val profileNames = Vector("default", "verilator-debug", "fpga", "firesim")
+
+  def profileFiles: Vector[(String, String)] =
+    profileNames.map(name => s".presolve/profiles/$name.properties" -> workspaceResource(s"$name.properties"))
+
+  def generatedTasks: String = workspaceResource("tasks.json")
+
   /** Creates a workspace in a new directory and removes its generated files if scaffolding fails. */
   def create(workspace: Path): Unit = {
     val name = Option(workspace.getFileName).map(_.toString).getOrElse("")
@@ -50,12 +57,9 @@ private object WorkspaceTemplate {
     )
     val files = Vector[(String, String)](
       ".devcontainer/devcontainer.json" -> workspaceResource("devcontainer.json").replace("@PRESOLVE_DEV_IMAGE@", devImage),
-      ".vscode/tasks.json" -> workspaceResource("tasks.json"),
-      ".vscode/launch.json" -> workspaceResource("launch.json"),
-      ".presolve/profiles/default.properties" -> workspaceResource("default.properties"),
-      ".presolve/profiles/verilator-debug.properties" -> workspaceResource("verilator-debug.properties"),
-      ".presolve/profiles/fpga.properties" -> workspaceResource("fpga.properties"),
-      ".presolve/profiles/firesim.properties" -> workspaceResource("firesim.properties"),
+      ".vscode/tasks.json" -> generatedTasks,
+      ".vscode/launch.json" -> workspaceResource("launch.json")
+    ) ++ profileFiles ++ Vector[(String, String)](
       "build.sbt" ->
         s"""enablePlugins(ChipyardPlugin)
            |

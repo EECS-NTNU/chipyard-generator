@@ -1,0 +1,56 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Presolve: Resolve",
+      "type": "process",
+      "command": "presolve",
+      "args": ["resolve"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Presolve: Build simulator",
+      "type": "process",
+      "command": "presolve",
+      "args": ["build", "${input:experiment}"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Presolve: Build simulator with debug symbols",
+      "type": "process",
+      "command": "presolve",
+      "args": ["build", "${input:experiment}"],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": { "EXTRA_SIM_CXXFLAGS": "-g -Og" }
+      },
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Presolve: Run ELF",
+      "type": "process",
+      "command": "presolve",
+      "args": ["run", "${input:experiment}", "${input:elf}"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "experiment",
+      "type": "promptString",
+      "description": "Presolve experiment name",
+      "default": "baseline"
+    },
+    {
+      "id": "elf",
+      "type": "promptString",
+      "description": "RISC-V ELF path (absolute or relative to the workspace)",
+      "default": "./program.elf"
+    }
+  ]
+}

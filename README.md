@@ -83,6 +83,12 @@ Put optional integrations in `integrations/<unit>/src/main/scala` and resources 
 
 `presolve create-project` includes `default`, `verilator-debug`, `fpga`, and `firesim` profiles. The CLI and generated VS Code tasks share the same profiles.
 
+For a workspace created before profiles were available, run `presolve upgrade-project` from its directory. The command adds missing profiles and the `.presolve/local/` Git ignore rule. It updates VS Code tasks only if they still match the old generated template, preserves customized files, and can be run again safely. It records its edits in `.presolve/migrations/0.1.2/`; keep that journal to allow `presolve downgrade-project` to undo them. Review and commit the resulting workspace changes.
+
+Upgrade applies every migration newer than the workspace marker. Pass a layout version, such as `presolve upgrade-project 0.1.2`, to stop there. `presolve downgrade-project` reverses one step; `presolve downgrade-project 0.1.2` reverses newer steps and keeps layout `0.1.2`. Use `unversioned` as the downgrade target only when the workspace originally had no marker.
+
+If a file changed after upgrade, downgrade shows the current file and the journal's target and upgraded versions. Choose to keep the current file, restore the target, edit a merge copy, or abort. For the layout marker, choose to restore the target or abort so the marker stays consistent with the layout. The edit choice uses `VISUAL`, then `EDITOR`, then `vi`. Presolve collects all choices before changing workspace files. With no input available, it stops and leaves the journal in place.
+
 ```sh
 presolve --profile verilator-debug build baseline
 presolve --profile verilator-debug run baseline ./program.elf
@@ -132,6 +138,8 @@ sbt 'resolver/Test/runMain chipyard.generator.ResolverChecks'
 ```
 
 Run acceptance suites through **Chipyard Generator CI → Run workflow** in GitHub Actions. Pull requests and pushes to `main` run the faster resolver, workspace, and source-selection checks. [Coverage and pending tests](tests/acceptance/README.md)
+
+For changes to the generated workspace layout, follow [Add a workspace migration](docs/workspace-migrations.md).
 
 ## Advanced reference
 

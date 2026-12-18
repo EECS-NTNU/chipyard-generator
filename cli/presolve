@@ -17,7 +17,7 @@ if [ -z "$container_image" ] && [ -r "$directory/container-image" ]; then
 fi
 if [ -n "$container_image" ]; then
     case ${1:-} in
-        ''|-h|--help|help|--version|create-project) ;;
+        ''|-h|--help|help|--version|create-project|upgrade-project|downgrade-project) ;;
         *)
             export PRESOLVE_CONTAINER_IMAGE="$container_image"
             exec "$directory/presolve-chipyard" "$@"
