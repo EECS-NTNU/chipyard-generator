@@ -81,7 +81,7 @@ Put optional integrations in `integrations/<unit>/src/main/scala` and resources 
 
 ## Workspace profiles
 
-`presolve create-project` includes `default`, `verilator-debug`, `fpga`, and `firesim` profiles. The CLI and generated VS Code tasks share the same profiles.
+`presolve create-project` includes `default`, `verilator-debug`, `fpga`, `firesim`, `firesim-u250`, and `firesim-v80` profiles. The CLI and generated VS Code tasks share the same profiles.
 
 For a workspace created before profiles were available, run `presolve upgrade-project` from its directory. The command adds missing profiles and the `.presolve/local/` Git ignore rule. It updates VS Code tasks only if they still match the old generated template, preserves customized files, and can be run again safely. It records its edits in `.presolve/migrations/0.1.2/`; keep that journal to allow `presolve downgrade-project` to undo them. Review and commit the resulting workspace changes.
 
@@ -113,10 +113,22 @@ Workspace creation looks for a writable Chipyard checkout at the pinned revision
 
 ### Run FireSim on Idun
 
-1. Use an allocated node with a FireSim-prepared Alveo V80. Configure the FireSim manager's SSH access to the build and run hosts. The V80 build host needs Vivado 2025.1 on its non-interactive `PATH`.
-2. For a fresh manager, source `sourceme-manager.sh` from `<chipyard>/sims/firesim` and run `firesim managerinit --platform xilinx_alveo_v80` to create sample configs. Point the runtime config at the allocated host (`idun-12-25` for this setup), its FPGA database and a writable simulation directory. Use `firesim enumeratefpgas` with that runtime configuration to generate the FPGA database during node provisioning. Set `default_hw_config` to `xilinx_alveo_v80_firesim_rocket_singlecore_no_nic`. Use Chipyard's `sims/firesim-staging/sample_config_hwdb.yaml` for the upstream image and `sample_config_build_recipes.yaml` in the same directory for its recipe. Set `firesim.runtimeConfig`, `firesim.hwdb`, and `firesim.buildRecipes` in `.presolve/local/firesim.properties` to select those files.
-3. Build and install a workload for FireSim with FireMarshal, then pass its installed manager workload JSON to `presolve --profile firesim run`. FireSim looks for the boot binary and disk image under the manager's `deploy/workloads/<benchmark_name>/` using the descriptor's paths. Presolve programs the FPGA, runs the workload, and prints the path to its UART log. Set `firesim.passMarker` to the workload's expected UART text to make a missing marker fail the command. [Target software guide](docs/target-software.md)
-4. To build locally, select only the Rocket V80 recipe in `deploy/config_build.yaml`, or use `firesim.buildConfig` to select a workspace config. Run `presolve --profile firesim build`. FireSim writes a hardware database entry under `deploy/built-hwdb-entries/`. Point `firesim.hwdb` to that entry and repeat the workload with your image.
+| Presolve profile | FireSim platform | Prebuilt Rocket hardware config | Workspace YAML directory |
+| --- | --- | --- | --- |
+| `firesim-u250` | `xilinx_alveo_u250` | `alveo_u250_firesim_rocket_singlecore_no_nic` | `config/firesim/u250/` |
+| `firesim-v80` | `xilinx_alveo_v80` | `xilinx_alveo_v80_firesim_rocket_singlecore_no_nic` | `config/firesim/v80/` |
+
+1. Use a Slurm allocation on a FireSim-prepared node with the selected board. Configure the manager's SSH access to the build and run hosts. The U250 needs FireSim's XDMA module for the running kernel. The V80 build host needs Vivado 2025.1 on its non-interactive `PATH`. [Idun U250 smoke test](tests/acceptance/README.md#idun-firesim-smoke-test)
+2. For a fresh manager, source `sourceme-manager.sh` from `<chipyard>/sims/firesim` and run `firesim managerinit --platform <platform>` to generate the sample YAML for that board. Point the runtime config at the allocated host, its FPGA database, and a writable simulation directory. Use `firesim enumeratefpgas` with that runtime config during provisioning. Set `default_hw_config` to the matching hardware config in the table to use the prebuilt image. Chipyard provides the hardware database and build recipes in `sims/firesim-staging/sample_config_hwdb.yaml` and `sims/firesim-staging/sample_config_build_recipes.yaml`.
+3. Place the selected YAML files under the board's workspace directory using the filenames in its profile. Alternatively, set `firesim.buildConfig`, `firesim.buildRecipes`, `firesim.runtimeConfig`, and `firesim.hwdb` in `.presolve/local/<profile>.properties` to point to the files you already use. Set `firesim.manager` or `firesim.checkout` there if that board needs a specific installation. The board profiles can share a manager or use separate managers. In an existing workspace, copy the [U250 profile](cli/src/main/resources/workspace/firesim-u250.properties) and [V80 profile](cli/src/main/resources/workspace/firesim-v80.properties) to `.presolve/profiles/`.
+4. Build and install a workload for FireSim with FireMarshal, then pass the installed manager workload JSON to the selected profile. FireSim looks for the boot binary and disk image under that manager's `deploy/workloads/<benchmark_name>/`. Presolve prints the collected UART log path. Set `firesim.passMarker` to require an expected UART message. [Target software guide](docs/target-software.md)
+
+```sh
+presolve --profile firesim-u250 run ./workload.json
+presolve --profile firesim-v80 run ./workload.json
+```
+
+To build a bitstream, select a recipe for that board in its build YAML and run `presolve --profile <profile> build`. FireSim writes a hardware database entry under its `deploy/built-hwdb-entries/`. Point the profile's `firesim.hwdb` at that entry to run the workload with your image.
 
 Attach executable scripts with `hooks.<command>.pre`, `hooks.<command>.post`, and `hooks.<command>.replace` for `compile`, `standalone`, `build`, `run`, `build-fpga`, or `build-firesim`. Scripts run from the workspace root with the selected phase environment and receive the original command arguments. `PRESOLVE_INVOCATION_DIR` gives the caller's original directory for resolving relative arguments. Scripts can also read `PRESOLVE_WORKSPACE`, `PRESOLVE_PROFILE`, and `PRESOLVE_COMMAND`. File and external state changes persist between scripts. Define environment shared across processes with the profile's `env` settings. A failed pre script stops execution. The post script runs after the built-in command or replacement returns and receives `PRESOLVE_EXIT_STATUS`. Its exit status is used if the main command succeeded.
 

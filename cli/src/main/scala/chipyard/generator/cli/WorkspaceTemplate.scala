@@ -31,7 +31,7 @@ private object WorkspaceTemplate {
     finally source.close()
   }
 
-  private val profileNames = Vector("default", "verilator-debug", "fpga", "firesim")
+  private val profileNames = Vector("default", "verilator-debug", "fpga", "firesim", "firesim-u250", "firesim-v80")
 
   def profileFiles: Vector[(String, String)] =
     profileNames.map(name => s".presolve/profiles/$name.properties" -> workspaceResource(s"$name.properties"))
@@ -185,6 +185,9 @@ private object WorkspaceTemplate {
            |  FPGA and collect the workload's UART log. Set `firesim.passMarker` to require a
            |  specific UART message. Install boot binaries and disk images in the FireSim manager
            |  with FireMarshal before launching the workload.
+           |- Select `--profile firesim-u250` or `--profile firesim-v80` to switch Alveo boards.
+           |  Each profile points to its own YAML files under `config/firesim/`. Supply the files
+           |  for your board or override their paths and the manager in `.presolve/local/<profile>.properties`.
            |""".stripMargin
     ) ++ BitstreamCheckout.managed(chipyardCommit).toVector.flatMap { checkout =>
       Vector("fpga", "firesim").map { backend =>

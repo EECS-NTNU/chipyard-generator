@@ -36,11 +36,16 @@ elif [[ $1 == runworkload ]]; then
     python3 - "$2" "$3" <<'PY'
 from pathlib import Path
 import json
+import os
 import sys
 import yaml
 
 assert sys.argv[1] == "-c"
-workload = yaml.safe_load(Path(sys.argv[2]).read_text())["workload"]
+runtime = yaml.safe_load(Path(sys.argv[2]).read_text())
+workload = runtime["workload"]
+expected_hw_config = os.environ.get("BITSTREAM_TEST_HW_CONFIG")
+if expected_hw_config:
+    assert runtime["target_config"]["default_hw_config"] == expected_hw_config
 descriptor = json.loads((Path("workloads") / workload["workload_name"]).read_text())
 assert descriptor["common_simulation_outputs"] == ["memory_stats*.csv", "uartlog"]
 result = Path("results-workload") / ("fixture-" + workload["suffix_tag"]) / "slot0"
@@ -150,6 +155,37 @@ status=0
 printf 'firesim.passMarker=WRONG MARKER\n' >> "$profile"
 if (cd "$workspace" && "$presolve" --profile firesim run 'workload files/test.json') > "$work/marker.log" 2>&1; then exit 1; fi
 grep -F 'Expected workload pass marker' "$work/marker.log"
+
+for board in u250 v80; do
+    profile="firesim-$board"
+    profile_config="$workspace/.presolve/local/$profile.properties"
+    board_manager="$work/manager-$board"
+    board_config="$workspace/config/firesim/$board"
+    mkdir -p "$board_manager/deploy/workloads" "$board_config"
+    cp "$source_manager/sourceme-manager.sh" "$source_manager/env.sh" "$board_manager/"
+    cp "$source_manager/deploy/firesim" "$source_manager/deploy/farm.yaml" "$board_manager/deploy/"
+    printf 'firesim.manager=%s\nfiresim.passMarker=WORKLOAD PASS\n' "$board_manager" > "$profile_config"
+
+    if (cd "$workspace" && "$presolve" --profile "$profile" run 'workload files/test.json') > "$work/$profile-missing.log" 2>&1; then
+        exit 1
+    fi
+    grep -F "Missing or unreadable file: $board_config/config_runtime.yaml" "$work/$profile-missing.log"
+
+    case "$board" in
+        u250) hw_config=alveo_u250_firesim_rocket_singlecore_no_nic ;;
+        v80) hw_config=xilinx_alveo_v80_firesim_rocket_singlecore_no_nic ;;
+    esac
+    cp "$workspace/runtime.yaml" "$board_config/config_runtime.yaml"
+    printf '\ntarget_config:\n    default_hw_config: %s\n' "$hw_config" >> "$board_config/config_runtime.yaml"
+    cp "$workspace/build.yaml" "$board_config/config_build.yaml"
+    cp "$workspace/recipes.yaml" "$board_config/config_build_recipes.yaml"
+    cp "$workspace/hwdb.yaml" "$board_config/config_hwdb.yaml"
+    (cd "$workspace" && "$presolve" --profile "$profile" build)
+    grep -Fx "buildbitstream -b $board_config/config_build.yaml -r $board_config/config_build_recipes.yaml" "$BITSTREAM_TEST_LOG"
+    (cd "$workspace" && BITSTREAM_TEST_HW_CONFIG="$hw_config" "$presolve" --profile "$profile" run 'workload files/test.json') > "$work/$profile.log"
+    grep -F "FireSim UART log: $board_manager/deploy/results-workload/" "$work/$profile.log"
+    [[ $(tail -n 2 "$BITSTREAM_TEST_LOG" | grep -Fc -- "-a $board_config/config_hwdb.yaml -r $board_config/config_build_recipes.yaml") == 2 ]]
+done
 
 mkdir "$work/bin"
 ln -s "$(command -v make)" "$work/bin/make"

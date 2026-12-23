@@ -39,7 +39,7 @@
       "label": "Chipyard: Build FireSim bitstream",
       "type": "process",
       "command": "presolve",
-      "args": ["--profile", "firesim", "build"],
+      "args": ["--profile", "${input:firesimProfile}", "build"],
       "options": { "cwd": "${workspaceFolder}" },
       "group": "build",
       "problemMatcher": []
@@ -48,7 +48,7 @@
       "label": "Chipyard: Run FireSim workload",
       "type": "process",
       "command": "presolve",
-      "args": ["--profile", "firesim", "run", "${input:firesimWorkload}"],
+      "args": ["--profile", "${input:firesimProfile}", "run", "${input:firesimWorkload}"],
       "options": { "cwd": "${workspaceFolder}" },
       "problemMatcher": []
     },
@@ -82,6 +82,13 @@
       "type": "promptString",
       "description": "Presolve experiment name",
       "default": "baseline"
+    },
+    {
+      "id": "firesimProfile",
+      "type": "pickString",
+      "description": "FireSim workspace profile",
+      "options": ["firesim", "firesim-u250", "firesim-v80"],
+      "default": "firesim"
     },
     {
       "id": "firesimWorkload",
