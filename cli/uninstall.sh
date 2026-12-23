@@ -2,7 +2,7 @@
 set -eu
 
 fail() {
-    printf 'presolve uninstall: %s\n' "$1" >&2
+    printf 'truss uninstall: %s\n' "$1" >&2
     exit 1
 }
 
@@ -13,8 +13,8 @@ while [ "$#" -gt 0 ]; do
     case $1 in
         -h|--help)
             printf '%s\n' "$usage" \
-                'Remove this Presolve release and its local sbt artifacts.' \
-                '--remove-share also removes all Presolve data, including installed toolchains.'
+                'Remove this Truss release and its local sbt artifacts.' \
+                '--remove-share also removes all Truss data, including installed toolchains.'
             exit 0
             ;;
         --ivy-home)
@@ -32,27 +32,27 @@ done
 
 bundle=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 [ -f "$bundle/version" ] && [ -d "$bundle/ivy-local" ] ||
-    fail 'Run this uninstaller from the extracted Presolve archive.'
+    fail 'Run this uninstaller from the extracted Truss archive.'
 version=$(cat "$bundle/version")
 case $version in
-    ''|.|..|*[!a-zA-Z0-9._+-]*) fail 'Invalid Presolve release version.' ;;
+    ''|.|..|*[!a-zA-Z0-9._+-]*) fail 'Invalid Truss release version.' ;;
 esac
 
-share=${XDG_DATA_HOME:-$HOME/.local/share}/presolve
+share=${XDG_DATA_HOME:-$HOME/.local/share}/truss
 install_root=$share/releases
 if [ -d "$install_root" ]; then
     install_root=$(CDPATH= cd -- "$install_root" && pwd -P)
 fi
 release=$install_root/$version
-launcher=$HOME/.local/bin/presolve
+launcher=$HOME/.local/bin/truss
 
 if [ -L "$launcher" ]; then
     target=$(readlink "$launcher")
-    if [ "$target" = "$release/presolve" ]; then
+    if [ "$target" = "$release/truss" ]; then
         rm -f -- "$launcher"
     elif [ "$remove_share" = true ]; then
         case $target in
-            "$install_root"/*/presolve) rm -f -- "$launcher" ;;
+            "$install_root"/*/truss) rm -f -- "$launcher" ;;
         esac
     fi
 fi
@@ -67,6 +67,6 @@ done
 
 if [ "$remove_share" = true ]; then
     rm -rf -- "$share"
-    printf 'Removed Presolve data at %s\n' "$share"
+    printf 'Removed Truss data at %s\n' "$share"
 fi
-printf 'Uninstalled Presolve %s.\n' "$version"
+printf 'Uninstalled Truss %s.\n' "$version"

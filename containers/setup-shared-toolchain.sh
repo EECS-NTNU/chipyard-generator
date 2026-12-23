@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-revision=$(cat /opt/presolve/chipyard-revision)
+revision=$(cat /opt/truss/chipyard-revision)
 share=${XDG_DATA_HOME:-/share}
-checkout="$share/presolve/chipyard-$revision"
+checkout="$share/truss/chipyard-$revision"
 source_url=https://github.com/ucb-bar/chipyard.git
 
 toolchain_ready() {
@@ -12,13 +12,13 @@ toolchain_ready() {
        -x $prefix/riscv-tools/bin/firtool && -f $prefix/riscv-tools/lib/libfesvr.a ]]
 }
 
-mkdir -p -- "$share/presolve"
-exec 9> "$share/presolve/.chipyard-$revision.lock"
+mkdir -p -- "$share/truss"
+exec 9> "$share/truss/.chipyard-$revision.lock"
 flock 9
 
 if [[ ! -d $checkout/.git ]]; then
     if [[ -e $checkout || -L $checkout ]]; then
-        printf 'presolve: Existing Chipyard path is not a checkout: %s\n' "$checkout" >&2
+        printf 'truss: Existing Chipyard path is not a checkout: %s\n' "$checkout" >&2
         exit 1
     fi
     git init -q "$checkout"
@@ -28,7 +28,7 @@ head=$(git -C "$checkout" rev-parse --verify HEAD 2>/dev/null || true)
 if [[ -z $head ]]; then
     remote=$(git -C "$checkout" remote get-url origin 2>/dev/null || true)
     if [[ -n $remote && $remote != "$source_url" ]]; then
-        printf 'presolve: Chipyard checkout %s has an unexpected origin: %s\n' "$checkout" "$remote" >&2
+        printf 'truss: Chipyard checkout %s has an unexpected origin: %s\n' "$checkout" "$remote" >&2
         exit 1
     fi
     if [[ -z $remote ]]; then git -C "$checkout" remote add origin "$source_url"; fi
@@ -37,7 +37,7 @@ if [[ -z $head ]]; then
     head=$(git -C "$checkout" rev-parse --verify HEAD)
 fi
 if [[ $head != "$revision" ]]; then
-    printf 'presolve: Chipyard checkout %s is at %s, expected %s.\n' "$checkout" "$head" "$revision" >&2
+    printf 'truss: Chipyard checkout %s is at %s, expected %s.\n' "$checkout" "$head" "$revision" >&2
     exit 1
 fi
 
@@ -47,7 +47,7 @@ if toolchain_ready; then
     exit 0
 fi
 if [[ -e $prefix || -L $prefix || -e $checkout/.conda-lock-env || -L $checkout/.conda-lock-env ]]; then
-    backup=$(mktemp -d "$checkout/.presolve-repair.XXXXXX")
+    backup=$(mktemp -d "$checkout/.truss-repair.XXXXXX")
     for environment in "$prefix" "$checkout/.conda-lock-env"; do
         if [[ -e $environment || -L $environment ]]; then
             mv -- "$environment" "$backup/"

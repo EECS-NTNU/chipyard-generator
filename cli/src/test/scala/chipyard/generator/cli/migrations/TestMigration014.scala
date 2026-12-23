@@ -6,10 +6,10 @@ import chipyard.generator.cli.{MigrationConflicts, MigrationJournal, ToolCompati
 import MigrationJournal.FileChange
 
 /** A test-only step that checks discovery and multi-step CLI ordering. */
-private[cli] object TestMigration013 extends WorkspaceMigrationStep {
-  val fromVersion = "0.1.2"
-  val toVersion = "0.1.3"
-  private val directories = Vector(".presolve", ".presolve/migrations")
+private[cli] object TestMigration014 extends WorkspaceMigrationStep {
+  val fromVersion = "0.1.3"
+  val toVersion = "0.1.4"
+  private val directories = Vector(".truss", ".truss/migrations")
   private val managedFiles = Set(ToolCompatibility.marker)
 
   def up(workspace: Path): Vector[String] = {

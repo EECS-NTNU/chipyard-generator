@@ -1,0 +1,14 @@
+{
+  "name": "Truss Workshop",
+  "image": "@TRUSS_DEV_IMAGE@",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind",
+  "workspaceFolder": "/workspace",
+  "remoteUser": "vscode",
+  "updateRemoteUserUID": true,
+  "capAdd": ["SYS_PTRACE"],
+  "customizations": {
+    "vscode": {
+      "extensions": ["scalameta.metals", "ms-vscode.cpptools"]
+    }
+  }
+}

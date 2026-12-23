@@ -1,5 +1,5 @@
 {
-  "name": "Chipyard Generator Development",
+  "name": "Truss Development",
   "build": {
     "dockerfile": "../Dockerfile",
     "context": "..",

@@ -15,7 +15,7 @@ run_workspace "$local_workspace" local-resolve hardwareResolve
 if run_workspace "$local_workspace" external-baseline-missing "hardwareSimulate baseline \"$payload\""; then
     fail 'Simulation succeeded before a simulator was built'
 fi
-grep -F 'No matching simulator build. Run presolve build baseline first.' \
+grep -F 'No matching simulator build. Run truss build baseline first.' \
     "$ACCEPTANCE_ARTIFACTS/external-baseline-missing.log"
 run_workspace "$local_workspace" external-baseline-build 'hardwareBuildSimulator baseline'
 baseline_build=$(generated_run external-baseline-build)
@@ -30,7 +30,7 @@ printf '\n// Change the experiment inputs after building the simulator.\n' >> "$
 if run_workspace "$local_workspace" external-baseline-stale "hardwareSimulate baseline \"$payload\""; then
     fail 'Simulation selected a stale build by default'
 fi
-grep -F 'No matching simulator build. Run presolve build baseline first.' \
+grep -F 'No matching simulator build. Run truss build baseline first.' \
     "$ACCEPTANCE_ARTIFACTS/external-baseline-stale.log"
 run_workspace "$local_workspace" external-baseline-pinned "hardwareSimulate baseline \"$payload\" --build \"$baseline_build\""
 simulation_passed "$ACCEPTANCE_ARTIFACTS/external-baseline-pinned.log"

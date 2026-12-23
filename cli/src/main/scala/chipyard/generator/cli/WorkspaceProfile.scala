@@ -38,9 +38,9 @@ private object WorkspaceProfile {
   private val profileName = "[A-Za-z0-9][A-Za-z0-9_-]*"
   private val environmentKey = """(?:(?:elaborate|build|run)\.)?env\.([A-Za-z_][A-Za-z0-9_]*)""".r
   private val hookKey = """hooks\.(?:compile|standalone|build|run|build-fpga|build-firesim)\.(?:pre|post|replace)""".r
-  private val reservedEnvironment = Set("PRESOLVE_PROFILE", "PRESOLVE_COMMAND", "PRESOLVE_WORKSPACE",
-    "PRESOLVE_INVOCATION_DIR", "PRESOLVE_EXIT_STATUS", "PRESOLVE_BUILD_JOBS", "PRESOLVE_BUILD_ENV_FINGERPRINT",
-    "PRESOLVE_RUN_RANDOM_SEED", "PRESOLVE_RUN_TIMEOUT_CYCLES", "PRESOLVE_VIVADO_EXECUTABLE")
+  private val reservedEnvironment = Set("TRUSS_PROFILE", "TRUSS_COMMAND", "TRUSS_WORKSHOP",
+    "TRUSS_INVOCATION_DIR", "TRUSS_EXIT_STATUS", "TRUSS_BUILD_JOBS", "TRUSS_BUILD_ENV_FINGERPRINT",
+    "TRUSS_RUN_RANDOM_SEED", "TRUSS_RUN_TIMEOUT_CYCLES", "TRUSS_VIVADO_EXECUTABLE")
   private val options = Set("backend", "elaborate.jobs", "build.jobs", "run.randomSeed", "run.timeoutCycles",
     "fpga.checkout", "fpga.board", "fpga.config", "fpga.configPackage", "firesim.checkout", "firesim.manager",
     "firesim.buildConfig", "firesim.buildRecipes", "firesim.runtimeConfig", "firesim.hwdb", "firesim.passMarker",
@@ -49,7 +49,7 @@ private object WorkspaceProfile {
   def load(workspace: Path, name: String, allowMissing: => Boolean): WorkspaceProfile = {
     if (!name.matches(profileName))
       throw new IllegalArgumentException(s"Invalid profile name '$name'.")
-    val root = workspace.resolve(".presolve")
+    val root = ToolCompatibility.metadata(workspace)
     def layers(profile: String): Seq[Path] =
       Seq(root.resolve(s"profiles/$profile.properties"), root.resolve(s"local/$profile.properties"))
     val selected = layers(name)

@@ -1,0 +1,106 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Truss: Resolve",
+      "type": "process",
+      "command": "truss",
+      "args": ["resolve"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Truss: Elaborate RTL",
+      "type": "process",
+      "command": "truss",
+      "args": ["--profile", "${input:profile}", "compile", "${input:blueprint}"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Truss: Build Verilator",
+      "type": "process",
+      "command": "truss",
+      "args": ["--profile", "${input:profile}", "build", "${input:blueprint}"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Chipyard: Build FPGA bitstream",
+      "type": "process",
+      "command": "truss",
+      "args": ["--profile", "fpga", "build-fpga"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Chipyard: Build FireSim bitstream",
+      "type": "process",
+      "command": "truss",
+      "args": ["--profile", "${input:firesimProfile}", "build"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Chipyard: Run FireSim workload",
+      "type": "process",
+      "command": "truss",
+      "args": ["--profile", "${input:firesimProfile}", "run", "${input:firesimWorkload}"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Truss: Build simulator with debug symbols",
+      "type": "process",
+      "command": "truss",
+      "args": ["--profile", "verilator-debug", "build", "${input:blueprint}"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Truss: Run ELF",
+      "type": "process",
+      "command": "truss",
+      "args": ["--profile", "${input:profile}", "run", "${input:blueprint}", "${input:elf}"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "profile",
+      "type": "promptString",
+      "description": "Truss workshop profile",
+      "default": "default"
+    },
+    {
+      "id": "blueprint",
+      "type": "promptString",
+      "description": "Truss blueprint name",
+      "default": "baseline"
+    },
+    {
+      "id": "firesimProfile",
+      "type": "pickString",
+      "description": "FireSim workspace profile",
+      "options": ["firesim", "firesim-u250", "firesim-v80"],
+      "default": "firesim"
+    },
+    {
+      "id": "firesimWorkload",
+      "type": "promptString",
+      "description": "FireSim workload JSON path",
+      "default": "./workload.json"
+    },
+    {
+      "id": "elf",
+      "type": "promptString",
+      "description": "RISC-V ELF path (absolute or relative to the workspace)",
+      "default": "./program.elf"
+    }
+  ]
+}

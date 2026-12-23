@@ -6,7 +6,7 @@ import chisel3._
 import freechips.rocketchip.subsystem.{InSubsystem, TilesLocated}
 import org.chipsalliance.cde.config.{Config, Parameters}
 import org.json4s.JInt
-import presolve.ElaborationParameters
+import truss.ElaborationParameters
 
 final class FixtureBTB(params: BoomBTBParams)(implicit p: Parameters)
     extends BTBBranchPredictorBank(params)(p) {

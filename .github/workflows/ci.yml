@@ -1,4 +1,4 @@
-name: Chipyard Generator CI
+name: Truss CI
 
 on:
   pull_request:
@@ -99,8 +99,8 @@ jobs:
             chipyard-workspace-ci bash -euo pipefail -s <<'BASH'
           workspaces=$(mktemp -d)
           export XDG_CACHE_HOME="$workspaces/cache"
-          PRESOLVE_PLUGIN_VERSION=$(presolve --version)
-          export PRESOLVE_PLUGIN_VERSION
+          TRUSS_PLUGIN_VERSION=$(truss --version)
+          export TRUSS_PLUGIN_VERSION
 
           cp -R /fixtures/local /fixtures/git "$workspaces/"
           for fixture in local git; do

@@ -18,7 +18,7 @@ private[cli] object ProfileMigration012 extends WorkspaceMigrationStep {
   private val localIgnoreRule = "/.presolve/local/"
   private val directories = Vector(".presolve", ".presolve/profiles", ".presolve/local", ".presolve/migrations")
   private val managedFiles = (profileNames.map(name => s".presolve/profiles/$name.properties") ++
-    Vector(".vscode/tasks.json", ".gitignore", ToolCompatibility.marker)).toSet
+    Vector(".vscode/tasks.json", ".gitignore", ToolCompatibility.legacyMarker)).toSet
 
   private def template(version: String, name: String): Array[Byte] = {
     val source = Source.fromResource(s"workspace/migrations/$version/$name")(scala.io.Codec.UTF8)
@@ -63,16 +63,16 @@ private[cli] object ProfileMigration012 extends WorkspaceMigrationStep {
       messages += "Added .presolve/local/ to .gitignore"
     }
 
-    changes += FileChange(ToolCompatibility.marker, MigrationJournal.read(workspace.resolve(ToolCompatibility.marker)),
+    changes += FileChange(ToolCompatibility.legacyMarker, MigrationJournal.read(workspace.resolve(ToolCompatibility.legacyMarker)),
       s"$toVersion\n".getBytes(UTF_8))
-    messages += s"Updated ${ToolCompatibility.marker} to $toVersion"
+    messages += s"Updated ${ToolCompatibility.legacyMarker} to $toVersion"
 
     MigrationJournal.applyChanges(workspace, toVersion, directories, changes.result())
     messages.result()
   }
 
   def down(workspace: Path): Vector[String] = {
-    val snapshot = MigrationJournal.load(workspace, toVersion, managedFiles, directories, ToolCompatibility.marker)
+    val snapshot = MigrationJournal.load(workspace, toVersion, managedFiles, directories, ToolCompatibility.legacyMarker)
     val local = workspace.resolve(".presolve/local")
     if (snapshot.createdDirectories.contains(".presolve/local") && Files.exists(local) &&
         !MigrationJournal.directoryEmpty(local))
@@ -85,5 +85,5 @@ private[cli] object ProfileMigration012 extends WorkspaceMigrationStep {
   }
 
   override def restoredVersion(workspace: Path): Option[String] =
-    MigrationJournal.originalVersion(workspace, toVersion, managedFiles, directories, ToolCompatibility.marker)
+    MigrationJournal.originalVersion(workspace, toVersion, managedFiles, directories, ToolCompatibility.legacyMarker)
 }

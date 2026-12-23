@@ -11,7 +11,7 @@ function require_submodule_stub() {
 }
 
 workspace="$ACCEPTANCE_WORK/submodule-selection"
-presolve create-project "$workspace"
+truss create-workshop "$workspace"
 build_smoke_payload branches
 
 printf '%s\n' 'Builds and simulates stock Rocket with the default Chipyard submodules.'

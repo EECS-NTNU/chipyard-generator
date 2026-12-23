@@ -21,7 +21,7 @@ object ChipyardBuild {
   private val simulatorName = "simulator-chipyard.harness-System"
   private val simulatorMarker = "simulator.ready"
   private val parameterArtifact = "generated-src/chipyard.harness.TestHarness.System/" +
-    "chipyard.harness.TestHarness.System.presolve-parameters.json"
+    "chipyard.harness.TestHarness.System.truss-parameters.json"
 
   private final case class PreparedBuild(
     fingerprint: String, packageName: String, overlay: String, manifestFields: Vector[(String, String)]) {
@@ -85,7 +85,7 @@ object ChipyardBuild {
     info(s"Generated Chipyard build: $directory")
     val workingDirectory = if (standalone) checkout else directory.resolve(simulatorDirectory)
     // sbt places its boot socket under java.io.tmpdir, where Unix socket paths must stay short.
-    val javaTemp = Files.createTempDirectory(Paths.get("/tmp"), "presolve-")
+    val javaTemp = Files.createTempDirectory(Paths.get("/tmp"), "truss-")
     val exited = try {
       val settings = makeEnvironment(directory, sourceCache, javaTemp, jobs, environment)
       Process(withoutEnvironment(inheritedBuildOverrides) ++ command, workingDirectory.toFile, settings: _*)
@@ -109,8 +109,8 @@ object ChipyardBuild {
   /** Finds a completed simulator for the exact sources, verified lock, and tool versions in use. */
   def findSimulator(workspace: Path, target: Path, resolution: Resolution, experiment: String, toolchain: Path): Path = {
     val builds = target.toAbsolutePath.normalize().resolve("hardware/builds")
-    val profile = sys.env.get("PRESOLVE_PROFILE").filterNot(_ == "default").fold("")(name => s" --profile $name")
-    def missing = new ResolutionException(s"No matching simulator build. Run presolve$profile build $experiment first.")
+    val profile = sys.env.get("TRUSS_PROFILE").filterNot(_ == "default").fold("")(name => s" --profile $name")
+    def missing = new ResolutionException(s"No matching simulator build. Run truss$profile build $experiment first.")
     if (!Files.isDirectory(builds)) throw missing
     val root = toolchain.toAbsolutePath.normalize()
     val versions = toolVersions(root, toolEnvironment(root), buildPlatform(resolution).toolchain, standalone = false)
@@ -139,8 +139,8 @@ object ChipyardBuild {
     checkMakePaths(buildDirectory, simulator.toolchain, runs)
     val directory = runs.resolve(UUID.randomUUID().toString)
     val binary = directory.resolve(simulationBinary)
-    val seed = sys.env.getOrElse("PRESOLVE_RUN_RANDOM_SEED", "1").toInt
-    val timeout = sys.env.get("PRESOLVE_RUN_TIMEOUT_CYCLES").map(_.toLong)
+    val seed = sys.env.getOrElse("TRUSS_RUN_RANDOM_SEED", "1").toInt
+    val timeout = sys.env.get("TRUSS_RUN_TIMEOUT_CYCLES").map(_.toLong)
     Files.createDirectories(binary.getParent)
     Files.copy(original, binary)
     val manifest = ResolutionFiles.obj(Vector(
@@ -247,10 +247,12 @@ object ChipyardBuild {
       owner +: dependencies.initialProjects, experimentSources, dependencies.materializeIntegration,
       activate = dependencies.activateImport, aliasProjects = dependencies.aliasProjects)
     if (!standalone) {
-      val support = Files.createDirectories(system.resolve("presolve"))
-      val resource = getClass.getResourceAsStream("/presolve/ElaborationParameters.scala")
-      try Files.copy(resource, support.resolve("ElaborationParameters.scala"))
-      finally resource.close()
+      val support = Files.createDirectories(system.resolve("truss"))
+      Seq("ElaborationParameters.scala", "LegacyElaborationParameters.scala").foreach { name =>
+        val resource = getClass.getResourceAsStream(s"/truss/$name")
+        try Files.copy(resource, support.resolve(name))
+        finally resource.close()
+      }
     }
     val external = dependencies.activeNodes.filter(isSourceProject)
     external.foreach { node =>
@@ -266,7 +268,7 @@ object ChipyardBuild {
     }
     val overlay = sbtProjects(buildPlatform(resolution), dependencies.activeNodes, external, dependencies.systemDependencies,
       selection.selected, owner, external.map(node => dependencies.projects(node.id)))
-    val environmentFingerprint = sys.env.get("PRESOLVE_BUILD_ENV_FINGERPRINT")
+    val environmentFingerprint = sys.env.get("TRUSS_BUILD_ENV_FINGERPRINT")
     val fingerprint = digest(Seq(lockFingerprint, buildName, entryPackage, overlay,
       LocalInputs.resolve(checkout, generated).fingerprint) ++ versions.map { case (tool, version) => s"$tool=$version" } ++
       environmentFingerprint.map(hash => s"profileEnvironment=$hash"))
@@ -436,7 +438,7 @@ object ChipyardBuild {
       s"""lazy val hardwareSystem = Project("hardwareSystem", file("generators/hardware-workspace/system"))
          |  .settings(commonSettings)
          |  .settings(chiselSettings)
-         |  .settings(Compile / unmanagedSourceDirectories ++= Seq("experiment", "presolve").map(baseDirectory.value / _))
+         |  .settings(Compile / unmanagedSourceDirectories ++= Seq("experiment", "truss").map(baseDirectory.value / _))
          |  ${depends(("chipyard" +: roots).distinct.map(projects))}
          |""".stripMargin + integrationSettings(owner)
     ("\n\n" + (dependencies :+ system).mkString("\n")).linesIterator.map(_.stripTrailing()).mkString("\n") + "\n"

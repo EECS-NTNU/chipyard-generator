@@ -28,7 +28,7 @@ object ChipyardPlugin extends AutoPlugin {
   import autoImport._
 
   private val hardwareResolution = taskKey[Resolution]("Evaluate the resolved hardware dependency graph.")
-  private val hardwareSoftwareShellPrefix = inputKey[Unit]("Write the configured Conda prefix for the Presolve shell.")
+  private val hardwareSoftwareShellPrefix = inputKey[Unit]("Write the configured Conda prefix for the Truss shell.")
   private sealed abstract class BuildCommand(val name: String, val arguments: List[String])
   private case object Elaborate extends BuildCommand("hardwareElaborate", List("<experiment>"))
   private case object BuildSimulator extends BuildCommand("hardwareBuildSimulator", List("<experiment>"))
@@ -51,7 +51,7 @@ object ChipyardPlugin extends AutoPlugin {
       sys.env.get("CHIPYARD_TOOLCHAIN_PREFIX").filter(_.nonEmpty).map(file)
         .orElse(installedToolchain(revision))
     },
-    hardwareBuildJobs := sys.env.get("PRESOLVE_BUILD_JOBS").map(_.toInt)
+    hardwareBuildJobs := sys.env.get("TRUSS_BUILD_JOBS").map(_.toInt)
       .getOrElse(math.min(12, java.lang.Runtime.getRuntime.availableProcessors())),
     hardwareResolution := {
       val workspace = baseDirectory.value.toPath
@@ -100,17 +100,17 @@ object ChipyardPlugin extends AutoPlugin {
     Option(revision).filter(_.matches("[0-9a-fA-F]{40}")).flatMap { commit =>
       val dataHome = sys.env.get("XDG_DATA_HOME").filter(_.nonEmpty).map(file)
         .getOrElse(file(sys.env.getOrElse("HOME", sys.props("user.home"))) / ".local" / "share")
-      val prefix = dataHome / "presolve" / s"chipyard-${commit.toLowerCase(Locale.ROOT)}" / ".conda-env"
-      val root = prefix.toPath
       val executables = Seq("bin/java", "bin/make", "bin/g++", "bin/verilator", "lib/jvm/bin/java",
         "riscv-tools/bin/firtool")
       val libraries = Seq("riscv-tools/lib/libfesvr.a", "riscv-tools/lib/libfesvr.so")
-      val hasExecutables = executables.forall { name =>
-        val executable = root.resolve(name)
-        Files.isRegularFile(executable) && Files.isExecutable(executable)
+      Vector("truss", "presolve").map(name =>
+        dataHome / name / s"chipyard-${commit.toLowerCase(Locale.ROOT)}" / ".conda-env").find { prefix =>
+        val root = prefix.toPath
+        executables.forall { name =>
+          val executable = root.resolve(name)
+          Files.isRegularFile(executable) && Files.isExecutable(executable)
+        } && libraries.exists(name => Files.isRegularFile(root.resolve(name)))
       }
-      val hasLibrary = libraries.exists(name => Files.isRegularFile(root.resolve(name)))
-      if (hasExecutables && hasLibrary) Some(prefix) else None
     }
 
   private def writeResolution(updateLock: Boolean): Def.Initialize[Task[File]] = Def.task {

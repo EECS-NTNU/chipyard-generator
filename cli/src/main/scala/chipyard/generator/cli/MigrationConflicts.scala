@@ -19,7 +19,7 @@ private[cli] object MigrationConflicts {
     Console.err.println(s"  Target: ${if (change.before.nonEmpty) journal.resolve(s"${conflict.index}.before") else "(delete file)"}")
     Console.err.println(s"  Upgraded: ${journal.resolve(s"${conflict.index}.after")}")
 
-    val marker = change.relative == ToolCompatibility.marker
+    val marker = Set(ToolCompatibility.marker, ToolCompatibility.legacyMarker)(change.relative)
     while (true) {
       val choices = if (marker) "[t]arget, [a]bort" else "[k]eep current, [t]arget, [e]dit, [a]bort"
       Console.err.print(s"Choose $choices: ")
@@ -39,12 +39,12 @@ private[cli] object MigrationConflicts {
   }
 
   private def edit(workspace: Path, conflict: Conflict): Resolution = {
-    val merge = Files.createTempFile("presolve-migration-", ".merge")
+    val merge = Files.createTempFile("truss-migration-", ".merge")
     Files.write(merge, conflict.current.orElse(conflict.change.before).getOrElse(Array.emptyByteArray))
     Console.err.println(s"Editing $merge. Compare it with the current, target, and upgraded paths above.")
     val editor = sys.env.get("VISUAL").filter(_.trim.nonEmpty)
       .orElse(sys.env.get("EDITOR").filter(_.trim.nonEmpty)).getOrElse("vi")
-    val status = new ProcessBuilder("sh", "-c", editor + " \"$1\"", "presolve-editor", merge.toString)
+    val status = new ProcessBuilder("sh", "-c", editor + " \"$1\"", "truss-editor", merge.toString)
       .directory(workspace.toFile).inheritIO().start().waitFor()
     if (status != 0)
       throw new IOException(s"Editor exited with status $status. Edited file kept at $merge; the workspace was not changed.")

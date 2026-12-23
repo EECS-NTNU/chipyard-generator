@@ -2,26 +2,26 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Presolve: Resolve",
+      "label": "Truss: Resolve",
       "type": "process",
-      "command": "presolve",
+      "command": "truss",
       "args": ["resolve"],
       "options": { "cwd": "${workspaceFolder}" },
       "problemMatcher": []
     },
     {
-      "label": "Presolve: Elaborate RTL",
+      "label": "Truss: Elaborate RTL",
       "type": "process",
-      "command": "presolve",
-      "args": ["--profile", "${input:profile}", "compile", "${input:experiment}"],
+      "command": "truss",
+      "args": ["--profile", "${input:profile}", "compile", "${input:blueprint}"],
       "options": { "cwd": "${workspaceFolder}" },
       "problemMatcher": []
     },
     {
-      "label": "Presolve: Build Verilator",
+      "label": "Truss: Build Verilator",
       "type": "process",
-      "command": "presolve",
-      "args": ["--profile", "${input:profile}", "build", "${input:experiment}"],
+      "command": "truss",
+      "args": ["--profile", "${input:profile}", "build", "${input:blueprint}"],
       "options": { "cwd": "${workspaceFolder}" },
       "group": { "kind": "build", "isDefault": true },
       "problemMatcher": []
@@ -29,7 +29,7 @@
     {
       "label": "Chipyard: Build FPGA bitstream",
       "type": "process",
-      "command": "presolve",
+      "command": "truss",
       "args": ["--profile", "fpga", "build-fpga"],
       "options": { "cwd": "${workspaceFolder}" },
       "group": "build",
@@ -38,7 +38,7 @@
     {
       "label": "Chipyard: Build FireSim bitstream",
       "type": "process",
-      "command": "presolve",
+      "command": "truss",
       "args": ["--profile", "${input:firesimProfile}", "build"],
       "options": { "cwd": "${workspaceFolder}" },
       "group": "build",
@@ -47,25 +47,25 @@
     {
       "label": "Chipyard: Run FireSim workload",
       "type": "process",
-      "command": "presolve",
+      "command": "truss",
       "args": ["--profile", "${input:firesimProfile}", "run", "${input:firesimWorkload}"],
       "options": { "cwd": "${workspaceFolder}" },
       "problemMatcher": []
     },
     {
-      "label": "Presolve: Build simulator with debug symbols",
+      "label": "Truss: Build simulator with debug symbols",
       "type": "process",
-      "command": "presolve",
-      "args": ["--profile", "verilator-debug", "build", "${input:experiment}"],
+      "command": "truss",
+      "args": ["--profile", "verilator-debug", "build", "${input:blueprint}"],
       "options": { "cwd": "${workspaceFolder}" },
       "group": "build",
       "problemMatcher": []
     },
     {
-      "label": "Presolve: Run ELF",
+      "label": "Truss: Run ELF",
       "type": "process",
-      "command": "presolve",
-      "args": ["--profile", "${input:profile}", "run", "${input:experiment}", "${input:elf}"],
+      "command": "truss",
+      "args": ["--profile", "${input:profile}", "run", "${input:blueprint}", "${input:elf}"],
       "options": { "cwd": "${workspaceFolder}" },
       "problemMatcher": []
     }
@@ -74,13 +74,13 @@
     {
       "id": "profile",
       "type": "promptString",
-      "description": "Presolve workspace profile",
+      "description": "Truss workshop profile",
       "default": "default"
     },
     {
-      "id": "experiment",
+      "id": "blueprint",
       "type": "promptString",
-      "description": "Presolve experiment name",
+      "description": "Truss blueprint name",
       "default": "baseline"
     },
     {

@@ -4,8 +4,8 @@
 !project/
 !project/build.properties
 !cli/
-!cli/presolve
-!cli/presolve-chipyard
+!cli/truss
+!cli/truss-chipyard
 !cli/src/
 !cli/src/**
 !plugin/

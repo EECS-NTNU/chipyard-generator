@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-image=${PRESOLVE_CONTAINER_IMAGE:-}
+image=${TRUSS_CONTAINER_IMAGE:-}
 if [[ -z $image ]]; then
-    printf 'presolve: Run bash cli/setup.sh and choose the Docker option first.\n' >&2
+    printf 'truss: Run bash cli/setup.sh and choose the Docker option first.\n' >&2
     exit 1
 fi
 if ! command -v docker >/dev/null 2>&1; then
-    printf 'presolve: Install Docker and start its daemon first.\n' >&2
+    printf 'truss: Install Docker and start its daemon first.\n' >&2
     exit 1
 fi
 
@@ -24,19 +24,19 @@ if [[ -n $relative && $relative != /* ]]; then
     relative=/$relative
 fi
 workdir=/workspace$relative
-storage=${PRESOLVE_CONTAINER_STORAGE:-volume}
+storage=${TRUSS_CONTAINER_STORAGE:-volume}
 workspace_id=''
 case $storage in
 volume)
-    cache_mount=type=volume,source=presolve-container-cache,target=/cache
-    share_mount=type=volume,source=presolve-container-share,target=/share
+    cache_mount=type=volume,source=truss-container-cache,target=/cache
+    share_mount=type=volume,source=truss-container-share,target=/share
     if [[ -f $workspace/build.sbt ]]; then
         workspace_id=$(printf '%s' "$workspace" | git hash-object --stdin)
         mkdir -p -- "$workspace/target" "$workspace/project/target"
     fi
     ;;
 bind)
-    cache=${XDG_CACHE_HOME:-$HOME/.cache}/presolve-container
+    cache=${XDG_CACHE_HOME:-$HOME/.cache}/truss-container
     share=${XDG_DATA_HOME:-$HOME/.local/share}
     mkdir -p -- "$cache/tmp" "$cache/conda/pkgs" "$share"
     cache=$(CDPATH= cd -- "$cache" && pwd -P)
@@ -45,15 +45,15 @@ bind)
     share_mount="type=bind,source=$share,target=/share"
     ;;
 *)
-    printf 'presolve: PRESOLVE_CONTAINER_STORAGE must be volume or bind.\n' >&2
+    printf 'truss: TRUSS_CONTAINER_STORAGE must be volume or bind.\n' >&2
     exit 2
     ;;
 esac
 container_mounts=(--mount "$cache_mount" --mount "$share_mount")
 if [[ -n $workspace_id ]]; then
     container_mounts+=(
-        --mount "type=volume,source=presolve-workspace-$workspace_id-target,target=/workspace/target"
-        --mount "type=volume,source=presolve-workspace-$workspace_id-project-target,target=/workspace/project/target")
+        --mount "type=volume,source=truss-workshop-$workspace_id-target,target=/workspace/target"
+        --mount "type=volume,source=truss-workshop-$workspace_id-project-target,target=/workspace/project/target")
 fi
 
 run_options=(--rm --platform linux/amd64 --read-only
@@ -66,15 +66,15 @@ if [[ $storage == volume ]]; then
     docker run --rm --platform linux/amd64 --read-only --user 0:0 \
         --entrypoint /bin/sh \
         "${container_mounts[@]}" \
-        "$image" -c 'mkdir -p /cache/tmp /cache/conda/pkgs /share/presolve
-            chown "$1" /cache /cache/tmp /cache/conda /cache/conda/pkgs /share /share/presolve
+        "$image" -c 'mkdir -p /cache/tmp /cache/conda/pkgs /share/truss
+            chown "$1" /cache /cache/tmp /cache/conda /cache/conda/pkgs /share /share/truss
             for path in /workspace/target /workspace/project/target; do
                 if [ -d "$path" ]; then chown "$1" "$path"; fi
             done' \
         sh "$(id -u):$(id -g)"
 fi
 if [[ $# == 2 && $1 == toolchain && $2 == setup ]]; then
-    run_options+=(--entrypoint /opt/presolve/setup-shared-toolchain.sh)
+    run_options+=(--entrypoint /opt/truss/setup-shared-toolchain.sh)
     set --
 fi
 

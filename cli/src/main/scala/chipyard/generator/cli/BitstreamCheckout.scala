@@ -21,10 +21,10 @@ private object BitstreamCheckout {
   def managed(revision: String): Option[Path] = {
     val dataHome = sys.env.get("XDG_DATA_HOME").filter(_.nonEmpty).map(Paths.get(_))
       .getOrElse(Paths.get(sys.env.getOrElse("HOME", sys.props("user.home")), ".local", "share"))
-    val installed = dataHome.resolve("presolve").resolve(s"chipyard-$revision")
+    val installed = Vector("truss", "presolve").map(name => dataHome.resolve(name).resolve(s"chipyard-$revision"))
     val prefix = sys.env.get("CHIPYARD_TOOLCHAIN_PREFIX").filter(_.nonEmpty).map(Paths.get(_).toAbsolutePath.normalize())
     val candidates = prefix.toVector.flatMap(path => (Vector(path) ++ realPath(path)).flatMap(p => Option(p.getParent)))
-    (candidates :+ installed).flatMap(realPath).distinct.find { checkout =>
+    (candidates ++ installed).flatMap(realPath).distinct.find { checkout =>
       Files.isWritable(checkout) && readableFile(checkout.resolve("env.sh")) &&
       readableFile(checkout.resolve("fpga/Makefile")) && isFireSimCheckout(checkout) &&
       gitOutput(checkout, "rev-parse", "--show-toplevel").contains(checkout.toString) &&

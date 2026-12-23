@@ -2,7 +2,7 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Presolve: Debug Verilator simulator",
+      "name": "Truss: Debug Verilator simulator",
       "type": "cppdbg",
       "request": "launch",
       "program": "${input:simulator}",
@@ -19,7 +19,7 @@
     {
       "id": "simulator",
       "type": "promptString",
-      "description": "Absolute path printed by the Presolve debug build"
+      "description": "Absolute path printed by the Truss debug build"
     },
     {
       "id": "elf",

@@ -11,14 +11,14 @@ RUN apt-get update \
 FROM sbt-dist AS generator-build
 WORKDIR /build
 ENV PATH="/opt/sbt/bin:${PATH}"
-ENV JDK_JAVA_OPTIONS="-Dsbt.repository.config=/opt/presolve/sbt-repositories -Dsbt.override.build.repos=true -Dsbt.server.autostart=false"
-COPY containers/sbt-repositories /opt/presolve/sbt-repositories
+ENV JDK_JAVA_OPTIONS="-Dsbt.repository.config=/opt/truss/sbt-repositories -Dsbt.override.build.repos=true -Dsbt.server.autostart=false"
+COPY containers/sbt-repositories /opt/truss/sbt-repositories
 COPY build.sbt ./
 COPY project/build.properties project/build.properties
 RUN mkdir -p cli plugin resolver \
     && sbt -batch update
-COPY cli/presolve cli/presolve
-COPY cli/presolve-chipyard cli/presolve-chipyard
+COPY cli/truss cli/truss
+COPY cli/truss-chipyard cli/truss-chipyard
 COPY cli/src/ cli/src/
 COPY plugin/src/main/ plugin/src/main/
 COPY resolver/src/main/ resolver/src/main/
@@ -66,19 +66,19 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends g++ gdb git guestmount make openssh-client \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=sbt-dist /opt/sbt /opt/sbt
-COPY --from=generator-build /build/cli/target/stage/ /opt/presolve/
+COPY --from=generator-build /build/cli/target/stage/ /opt/truss/
 COPY --from=generator-build --chown=vscode:vscode /root/.ivy2/local/ /home/vscode/.ivy2/local/
 COPY --from=chipyard-conda /opt/miniforge/ /opt/miniforge/
 COPY --from=chipyard-toolchain /opt/chipyard/.conda-env/ /opt/chipyard/.conda-env/
 COPY --from=chipyard-dev-checkout --chown=vscode:vscode /tmp/chipyard-checkout/ /home/vscode/chipyard/
-ENV PATH="/opt/presolve:/opt/sbt/bin:/opt/miniforge/bin:${PATH}" \
+ENV PATH="/opt/truss:/opt/sbt/bin:/opt/miniforge/bin:${PATH}" \
     CONDA_EXE=/opt/miniforge/bin/conda \
     CHIPYARD_TOOLCHAIN_PREFIX=/home/vscode/chipyard/.conda-env
-RUN chmod a+x /opt/presolve/presolve
+RUN chmod a+x /opt/truss/truss
 USER vscode
 # Keep the Conda installation at its original prefix and the FireMarshal checkout writable.
 RUN ln -s /opt/chipyard/.conda-env "$CHIPYARD_TOOLCHAIN_PREFIX" \
-    && presolve --help > /dev/null \
+    && truss --help > /dev/null \
     && git -C /home/vscode/chipyard rev-parse --verify HEAD \
     && gdb --version \
     && bash -c 'source /opt/miniforge/etc/profile.d/conda.sh && conda activate "$CHIPYARD_TOOLCHAIN_PREFIX" \
@@ -91,11 +91,11 @@ RUN apt-get update \
 COPY cli/src/main/resources/chipyard-revision /tmp/chipyard-revision
 COPY tests/acceptance/install-toolchain.sh /tmp/install-acceptance-toolchain.sh
 RUN bash /tmp/install-acceptance-toolchain.sh /opt/chipyard/.conda-env /tmp/chipyard-revision
-COPY --from=generator-build /build/cli/target/stage/ /opt/presolve/
-COPY --from=generator-build /root/.ivy2/local/ /opt/presolve/ivy-local/
-COPY containers/sbt-repositories /opt/presolve/sbt-repositories
-RUN chmod a+x /opt/presolve/presolve
-ENV PATH="/opt/presolve:/opt/sbt/bin:${PATH}" \
+COPY --from=generator-build /build/cli/target/stage/ /opt/truss/
+COPY --from=generator-build /root/.ivy2/local/ /opt/truss/ivy-local/
+COPY containers/sbt-repositories /opt/truss/sbt-repositories
+RUN chmod a+x /opt/truss/truss
+ENV PATH="/opt/truss:/opt/sbt/bin:${PATH}" \
     HOME=/work/home \
     XDG_CACHE_HOME=/work/cache \
     CHIPYARD_TOOLCHAIN_PREFIX=/opt/chipyard/.conda-env \
@@ -103,7 +103,7 @@ ENV PATH="/opt/presolve:/opt/sbt/bin:${PATH}" \
     ACCEPTANCE_WORK=/work \
     ACCEPTANCE_BUILD_JOBS=2 \
     SLURM_CPUS_PER_TASK=2 \
-    JDK_JAVA_OPTIONS="-Duser.home=/work/home -Dsbt.repository.config=/opt/presolve/sbt-repositories -Dsbt.override.build.repos=true -Dsbt.server.autostart=false -XX:ActiveProcessorCount=2"
+    JDK_JAVA_OPTIONS="-Duser.home=/work/home -Dsbt.repository.config=/opt/truss/sbt-repositories -Dsbt.override.build.repos=true -Dsbt.server.autostart=false -XX:ActiveProcessorCount=2"
 WORKDIR /work
 
 FROM chipyard-conda AS runtime
@@ -112,20 +112,20 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir /cache /share /workspace \
     && chown 1000:1000 /cache /share /workspace
-COPY --from=generator-build /build/cli/target/stage/ /opt/presolve/
-COPY --from=generator-build /root/.ivy2/local/ /opt/presolve/ivy-local/
-COPY cli/src/main/resources/chipyard-revision /opt/presolve/chipyard-revision
-COPY containers/setup-shared-toolchain.sh /opt/presolve/setup-shared-toolchain.sh
-COPY containers/sbt-repositories /opt/presolve/sbt-repositories
-RUN chmod a+x /opt/presolve/setup-shared-toolchain.sh
-ENV PATH="/opt/presolve:/opt/sbt/bin:${PATH}" \
+COPY --from=generator-build /build/cli/target/stage/ /opt/truss/
+COPY --from=generator-build /root/.ivy2/local/ /opt/truss/ivy-local/
+COPY cli/src/main/resources/chipyard-revision /opt/truss/chipyard-revision
+COPY containers/setup-shared-toolchain.sh /opt/truss/setup-shared-toolchain.sh
+COPY containers/sbt-repositories /opt/truss/sbt-repositories
+RUN chmod a+x /opt/truss/setup-shared-toolchain.sh
+ENV PATH="/opt/truss:/opt/sbt/bin:${PATH}" \
     HOME=/cache \
     XDG_CACHE_HOME=/cache \
     XDG_DATA_HOME=/share \
     CONDA_PKGS_DIRS=/cache/conda/pkgs \
     TMPDIR=/cache/tmp \
-    JDK_JAVA_OPTIONS="-Duser.home=/cache -Dsbt.repository.config=/opt/presolve/sbt-repositories -Dsbt.override.build.repos=true -Dsbt.server.autostart=false"
+    JDK_JAVA_OPTIONS="-Duser.home=/cache -Dsbt.repository.config=/opt/truss/sbt-repositories -Dsbt.override.build.repos=true -Dsbt.server.autostart=false"
 WORKDIR /workspace
 USER 1000:1000
-ENTRYPOINT ["/opt/presolve/presolve"]
+ENTRYPOINT ["/opt/truss/truss"]
 CMD ["--help"]

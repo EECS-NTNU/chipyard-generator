@@ -22,7 +22,7 @@ function run_packaged_tool() {
         # Chipyard's TestDriver gates Chisel printf on the simulator's verbose flag.
         EXTRA_SIM_FLAGS="${EXTRA_SIM_FLAGS:-} +verbose" \
         JDK_JAVA_OPTIONS="${JDK_JAVA_OPTIONS:-} -XX:ActiveProcessorCount=$ACCEPTANCE_BUILD_JOBS -Dsbt.color=false -Dsbt.supershell=false" \
-            presolve "$@"
+            truss "$@"
     ) > "$ACCEPTANCE_ARTIFACTS/$label.log" 2>&1 || status=$?
     collect_run_manifests "$label"
     if (( status != 0 )); then

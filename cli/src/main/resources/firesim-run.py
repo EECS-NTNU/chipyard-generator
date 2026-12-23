@@ -15,7 +15,7 @@ def run_workload(executable, runtime, hwdb, recipes, workload, pass_marker):
     runtime_config = yaml.safe_load(Path(runtime).read_text())
     farm_recipe = deploy / runtime_config["run_farm"]["base_recipe"]
     if yaml.safe_load(farm_recipe.read_text())["run_farm_type"] != "ExternallyProvisioned":
-        raise ValueError("Presolve FireSim runs require an externally provisioned run farm.")
+        raise ValueError("Truss FireSim runs require an externally provisioned run farm.")
     if runtime_config["metasimulation"]["metasimulation_enabled"]:
         raise ValueError("Disable metasimulation in the runtime configuration to use an FPGA.")
 
@@ -23,8 +23,8 @@ def run_workload(executable, runtime, hwdb, recipes, workload, pass_marker):
     outputs = descriptor.setdefault("common_simulation_outputs", [])
     if "uartlog" not in outputs:
         outputs.append("uartlog")
-    tag = "presolve-" + uuid.uuid4().hex
-    with (deploy / ".presolve-run.lock").open("a") as lock:
+    tag = "truss-" + uuid.uuid4().hex
+    with (deploy / ".truss-run.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         with tempfile.TemporaryDirectory(prefix=f"{tag}-", dir=deploy / "workloads") as staging:
             staging = Path(staging)
@@ -57,7 +57,7 @@ if __name__ == "__main__":
     try:
         run_workload(*sys.argv[1:])
     except subprocess.CalledProcessError as error:
-        print(f"presolve: FireSim {error.cmd[1]} failed (exit {error.returncode}).", file=sys.stderr)
+        print(f"truss: FireSim {error.cmd[1]} failed (exit {error.returncode}).", file=sys.stderr)
         sys.exit(error.returncode if error.returncode >= 0 else 128 - error.returncode)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as error:
-        sys.exit(f"presolve: FireSim workload: {error}")
+        sys.exit(f"truss: FireSim workload: {error}")

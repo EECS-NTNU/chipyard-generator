@@ -38,10 +38,10 @@ private object BitstreamBuild {
       val runtime = file(profile.path("firesim.runtimeConfig").getOrElse(manager.resolve("deploy/config_runtime.yaml")))
       val hwdb = file(profile.path("firesim.hwdb").getOrElse(manager.resolve("deploy/config_hwdb.yaml")))
       val recipes = fireSimRecipes(profile, manager)
-      val script = Files.createTempFile("presolve-firesim-run-", ".py")
+      val script = Files.createTempFile("truss-firesim-run-", ".py")
       try {
         val source = getClass.getResourceAsStream("/firesim-run.py")
-        if (source == null) throw new IOException("The Presolve FireSim workload runner is missing.")
+        if (source == null) throw new IOException("The Truss FireSim workload runner is missing.")
         try Files.copy(source, script, StandardCopyOption.REPLACE_EXISTING)
         finally source.close()
         val command = Vector("python3", script.toString, executable.toString, runtime.toString,
@@ -99,7 +99,7 @@ private object BitstreamBuild {
       finally source.close()
     }
 
-    val lockPath = gitDirectory(checkout).resolve("presolve-firesim-setup.lock")
+    val lockPath = gitDirectory(checkout).resolve("truss-firesim-setup.lock")
     val channel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE)
     try {
       val lock = channel.lock()
@@ -109,23 +109,23 @@ private object BitstreamBuild {
         val setup = file(checkout.resolve("env.sh"))
         val script = file(checkout.resolve(firesimSetup))
         if (!Files.exists(manager.resolve(".git"))) {
-          val initStatus = Presolve.start(checkout,
+          val initStatus = Truss.start(checkout,
             Seq("/usr/bin/env", "git", "submodule", "update", "--init", "--checkout", "--", firesimManager), environment)
           if (initStatus != 0) {
-            Console.err.println(s"presolve: FireSim submodule initialization failed in $checkout (exit $initStatus).")
+            Console.err.println(s"truss: FireSim submodule initialization failed in $checkout (exit $initStatus).")
             return initStatus
           }
         }
-        val runSetup = """presolve_env=$1
-                         |presolve_setup=$2
+        val runSetup = """truss_env=$1
+                         |truss_setup=$2
                          |set --
-                         |source "$presolve_env" || exit $?
-                         |exec bash "$presolve_setup"
+                         |source "$truss_env" || exit $?
+                         |exec bash "$truss_setup"
                          |""".stripMargin
-        val status = Presolve.start(checkout, Seq("bash", "-c", runSetup, "presolve-firesim-setup",
+        val status = Truss.start(checkout, Seq("bash", "-c", runSetup, "truss-firesim-setup",
           setup.toString, script.toString), environment)
         if (status != 0)
-          Console.err.println(s"presolve: FireSim setup failed in $checkout (exit $status).")
+          Console.err.println(s"truss: FireSim setup failed in $checkout (exit $status).")
         else if (!ready)
           throw new IOException(s"FireSim setup did not complete the environment in $managerEnv.")
         status
@@ -139,37 +139,37 @@ private object BitstreamBuild {
     val settings = if (useVivado) profile.path("vivado.settings").map(file) else None
     val vivado = if (useVivado) profile.path("vivado.executable").map(executableFile) else None
     // Chipyard invokes `vivado` by name. Preserve the configured executable's original invocation path.
-    val shim = vivado.map(_ => Files.createTempDirectory("presolve-vivado-"))
+    val shim = vivado.map(_ => Files.createTempDirectory("truss-vivado-"))
     try {
       shim.foreach { directory =>
         val wrapper = directory.resolve("vivado")
-        Files.write(wrapper, "#!/bin/sh\nexec \"$PRESOLVE_VIVADO_EXECUTABLE\" \"$@\"\n".getBytes(UTF_8))
+        Files.write(wrapper, "#!/bin/sh\nexec \"$TRUSS_VIVADO_EXECUTABLE\" \"$@\"\n".getBytes(UTF_8))
         if (!wrapper.toFile.setExecutable(true, true))
           throw new java.io.IOException(s"Could not make $wrapper executable.")
       }
       val script =
-        """presolve_setup=$1
-          |presolve_settings=$2
-          |presolve_vivado_bin=$3
-          |presolve_tool=$4
-          |presolve_command=("${@:5}")
+        """truss_setup=$1
+          |truss_settings=$2
+          |truss_vivado_bin=$3
+          |truss_tool=$4
+          |truss_command=("${@:5}")
           |set --
-          |source "$presolve_setup" || exit $?
-          |if [[ -n "$presolve_settings" ]]; then source "$presolve_settings" || exit $?; fi
-          |if [[ -n "$presolve_vivado_bin" ]]; then export PATH="$presolve_vivado_bin:$PATH"; fi
-          |if [[ -n "$presolve_tool" ]] && ! command -v "$presolve_tool" >/dev/null; then
-          |  if [[ "$presolve_tool" == vivado ]]; then
-          |    echo 'presolve: Vivado is missing. Configure vivado.settings or vivado.executable in the selected profile.' >&2
+          |source "$truss_setup" || exit $?
+          |if [[ -n "$truss_settings" ]]; then source "$truss_settings" || exit $?; fi
+          |if [[ -n "$truss_vivado_bin" ]]; then export PATH="$truss_vivado_bin:$PATH"; fi
+          |if [[ -n "$truss_tool" ]] && ! command -v "$truss_tool" >/dev/null; then
+          |  if [[ "$truss_tool" == vivado ]]; then
+          |    echo 'truss: Vivado is missing. Configure vivado.settings or vivado.executable in the selected profile.' >&2
           |  else
-          |    echo 'presolve: Quartus is missing. Add quartus_sh to PATH in the selected build environment.' >&2
+          |    echo 'truss: Quartus is missing. Add quartus_sh to PATH in the selected build environment.' >&2
           |  fi
           |  exit 1
           |fi
-          |exec "${presolve_command[@]}"
+          |exec "${truss_command[@]}"
           |""".stripMargin
-      val args = Vector("bash", "-c", script, "presolve-bitstream", setup.toString,
+      val args = Vector("bash", "-c", script, "truss-bitstream", setup.toString,
         settings.fold("")(_.toString), shim.fold("")(_.toString), tool.getOrElse(""))
-      Presolve.start(cwd, args ++ command, environment ++ vivado.map(path => "PRESOLVE_VIVADO_EXECUTABLE" -> path.toString))
+      Truss.start(cwd, args ++ command, environment ++ vivado.map(path => "TRUSS_VIVADO_EXECUTABLE" -> path.toString))
     } finally shim.foreach { directory =>
       Files.deleteIfExists(directory.resolve("vivado"))
       Files.deleteIfExists(directory)

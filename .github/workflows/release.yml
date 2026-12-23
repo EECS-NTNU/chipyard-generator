@@ -1,4 +1,4 @@
-name: Release Presolve
+name: Release Truss
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-presolve
+  group: release-truss
   cancel-in-progress: false
 
 jobs:
@@ -19,7 +19,7 @@ jobs:
         shell: bash
         run: |
           if [[ $GITHUB_REF != refs/heads/main ]]; then
-            echo 'Run Release Presolve from the main branch.' >&2
+            echo 'Run Release Truss from the main branch.' >&2
             exit 1
           fi
 
@@ -62,9 +62,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(cli/target/stage/presolve --version)
+          version=$(cli/target/stage/truss --version)
           tag="v$version"
-          archive="cli/target/presolve-$version.tar.gz"
+          archive="cli/target/truss-$version.tar.gz"
           [[ $version =~ ^[0-9A-Za-z][0-9A-Za-z.+_-]*$ ]]
           git check-ref-format "refs/tags/$tag"
           test -s "$archive"
@@ -89,19 +89,19 @@ jobs:
 
           image_repository="ghcr.io/${GITHUB_REPOSITORY,,}"
           image_tag="v${version//+/_}"
-          dev_image="$image_repository/presolve-dev:$image_tag"
-          runtime_image="$image_repository/presolve-runtime:$image_tag"
+          dev_image="$image_repository/truss-dev:$image_tag"
+          runtime_image="$image_repository/truss-runtime:$image_tag"
           printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker build --platform linux/amd64 --target dev \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --tag "$dev_image" .
           docker run --rm "$dev_image" bash -euc '
-            test "$(presolve --version)" = "$1"
+            test "$(truss --version)" = "$1"
             workspace=$(mktemp -d)
-            presolve create-project "$workspace/project"
+            truss create-workshop "$workspace/project"
             cd "$workspace/project"
-            test "$(presolve experiments)" = baseline
+            test "$(truss blueprints)" = baseline
             test -s .devcontainer/devcontainer.json
             test -s .vscode/tasks.json
             test -s .vscode/launch.json
@@ -120,7 +120,7 @@ jobs:
             --mount "type=bind,source=$cache_dir,target=/cache" \
             --mount "type=bind,source=$share_dir,target=/share" \
             --entrypoint bash "$runtime_image" -euc \
-            'test "$XDG_DATA_HOME" = /share && test -x /opt/presolve/setup-shared-toolchain.sh && test -x /opt/miniforge/bin/conda && command -v flock && printf mounted > /share/mount-check && printf cached > /cache/mount-check && presolve create-project /workspace/project >/dev/null && cd /workspace/project && test "$(presolve experiments)" = baseline'
+            'test "$XDG_DATA_HOME" = /share && test -x /opt/truss/setup-shared-toolchain.sh && test -x /opt/miniforge/bin/conda && command -v flock && printf mounted > /share/mount-check && printf cached > /cache/mount-check && truss create-workshop /workspace/project >/dev/null && cd /workspace/project && test "$(truss blueprints)" = baseline'
           test "$(cat "$share_dir/mount-check")" = mounted
           test "$(cat "$cache_dir/mount-check")" = cached
           test -f "$workspace_dir/project/build.sbt"
@@ -129,5 +129,5 @@ jobs:
 
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           gh release create "$tag" "$archive" --repo "$GITHUB_REPOSITORY" \
-            --draft --target "$GITHUB_SHA" --title "Presolve $version" \
+            --draft --target "$GITHUB_SHA" --title "Truss $version" \
             --generate-notes --notes "Dev container image: \`$dev_image\`. Runtime image: \`$runtime_image\` (Linux amd64). Full CI passed for commit $GITHUB_SHA. [CI run]($run_url)."

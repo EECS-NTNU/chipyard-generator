@@ -6,7 +6,7 @@ case $#:${1:-} in
     1:--include-firesim) include_firesim=true ;;
     1:--help|1:-h)
         printf '%s\n' 'Usage: bash cli/setup.sh [--include-firesim]' \
-            'Interactively install Presolve and configure a Chipyard toolchain.' \
+            'Interactively install Truss and configure a Chipyard toolchain.' \
             '--include-firesim also prepares FireSim in a writable, pinned native Chipyard checkout.'
         exit 0
         ;;
@@ -15,14 +15,15 @@ esac
 
 repo=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 stage="$repo/cli/target/stage"
-activation="$repo/cli/target/presolve-env.sh"
+activation="$repo/cli/target/truss-env.sh"
 revision=$(<"$repo/cli/src/main/resources/chipyard-revision")
-default_destination="${XDG_DATA_HOME:-$HOME/.local/share}/presolve/chipyard-$revision"
+data_directory="${XDG_DATA_HOME:-$HOME/.local/share}"
+default_destination="$data_directory/truss/chipyard-$revision"
 toolchain=''
 container_image=''
 
 step() { printf '\n%s\n' "$1"; }
-fail() { printf 'presolve setup: %s\n' "$1" >&2; exit 1; }
+fail() { printf 'truss setup: %s\n' "$1" >&2; exit 1; }
 
 confirm() {
     local answer
@@ -52,14 +53,14 @@ configure_shell_startup() {
         printf 'No Bash or Zsh startup file found. Use the activation command below.\n' >&2
         return
     }
-    printf -v entry 'if [ -r %q ]; then . %q; fi # Presolve' "$activation" "$activation"
+    printf -v entry 'if [ -r %q ]; then . %q; fi # Truss' "$activation" "$activation"
     if [[ -f $startup && -r $startup ]] && grep -Fqx -- "$entry" "$startup"; then
-        printf 'Presolve activation is already configured in %s.\n' "$startup"
+        printf 'Truss activation is already configured in %s.\n' "$startup"
         return
     fi
     if [[ ( ! -e $startup && ! -L $startup ) || ( -f $startup && -r $startup ) ]] &&
         printf '\n%s\n' "$entry" >> "$startup"; then
-        printf 'Configured Presolve activation in %s.\n' "$startup"
+        printf 'Configured Truss activation in %s.\n' "$startup"
     else
         printf 'Could not configure %s. Use the activation command below.\n' "$startup" >&2
     fi
@@ -131,12 +132,12 @@ install_chipyard_container() {
         return 1
     fi
     local version release_tag release_commit image image_commit
-    version=$("$stage/presolve" --version) || return 1
+    version=$("$stage/truss" --version) || return 1
     release_tag="v$version"
     release_commit=$(git -C "$repo" rev-parse -q --verify "refs/tags/$release_tag^{commit}" 2>/dev/null || true)
     if [[ -n $release_commit && $release_commit == $(git -C "$repo" rev-parse HEAD) &&
           -z $(git -C "$repo" status --porcelain) ]]; then
-        image="ghcr.io/eecs-ntnu/chipyard-generator/presolve-runtime:v${version//+/_}"
+        image="ghcr.io/eecs-ntnu/chipyard-generator/truss-runtime:v${version//+/_}"
         printf 'Pulling the released Chipyard image %s.\n' "$image"
         docker pull --platform linux/amd64 "$image" || {
             printf 'Could not pull the released image %s.\n' "$image" >&2
@@ -148,11 +149,11 @@ install_chipyard_container() {
             return 1
         fi
         if [[ $(docker run --rm --platform linux/amd64 "$image" --version) != "$version" ]]; then
-            printf 'The released image %s does not match Presolve %s.\n' "$image" "$version" >&2
+            printf 'The released image %s does not match Truss %s.\n' "$image" "$version" >&2
             return 1
         fi
     else
-        image="presolve-runtime:chipyard-$revision"
+        image="truss-runtime:chipyard-$revision"
         printf 'Building the pinned Chipyard Linux image from this development checkout. This can take a long time.\n'
         docker build --platform linux/amd64 --target runtime -t "$image" "$repo" || return 1
     fi
@@ -196,7 +197,7 @@ repair_checkout() {
     for environment in "$checkout/.conda-lock-env" "$checkout/.conda-env"; do
         if [[ -e $environment || -L $environment ]]; then
             if [[ -z $backup ]]; then
-                backup=$(mktemp -d "$checkout/.presolve-repair.XXXXXX") || return 1
+                backup=$(mktemp -d "$checkout/.truss-repair.XXXXXX") || return 1
                 printf 'Saving previous Conda directories in %s.\n' "$backup"
             fi
             mv -- "$environment" "$backup/" || return 1
@@ -284,15 +285,16 @@ javac_version=$("${JAVA_HOME:+$JAVA_HOME/bin/}javac" -version 2>&1) ||
     fail "A JDK of version 11 or newer is required. Found $javac_version."
 printf 'Found Git, sbt, and %s.\n' "$javac_version"
 
-step '2/4 Publish the plugin and stage presolve'
+step '2/4 Publish the plugin and stage truss'
 (cd -- "$repo" && sbt publishLocal cli/stage) || fail 'sbt setup failed. Address the error above and rerun setup.'
-"$stage/presolve" --help >/dev/null || fail 'The staged presolve launcher failed its startup check.'
-printf 'Presolve is staged at %s.\n' "$stage"
+"$stage/truss" --help >/dev/null || fail 'The staged truss launcher failed its startup check.'
+printf 'Truss is staged at %s.\n' "$stage"
 
 step '3/4 Configure the Chipyard toolchain'
 if [[ -n ${CHIPYARD_TOOLCHAIN_PREFIX:-} ]] && use_toolchain "$CHIPYARD_TOOLCHAIN_PREFIX"; then
     printf 'Found the configured toolchain at %s.\n' "$toolchain"
-elif [[ $(uname -s) != Darwin ]] && checkout=$(pinned_checkout "$default_destination"); then
+elif [[ $(uname -s) != Darwin ]] &&
+    checkout=$(pinned_checkout "$default_destination" || pinned_checkout "$data_directory/presolve/chipyard-$revision"); then
     if confirm "Use the existing native Chipyard checkout at $checkout?"; then
         configure_checkout "$checkout" || true
     fi
@@ -327,7 +329,7 @@ if [[ $include_firesim == true ]]; then
     checkout=$(pinned_checkout "$(dirname -- "$toolchain")") ||
         fail '--include-firesim requires the toolchain to reside in the pinned Chipyard checkout.'
     printf 'Preparing FireSim in %s.\n' "$checkout"
-    (cd -- "$checkout" && "$stage/presolve" setup firesim) || fail 'FireSim setup failed. See the output above.'
+    (cd -- "$checkout" && "$stage/truss" setup firesim) || fail 'FireSim setup failed. See the output above.'
 fi
 
 activation_tmp=$(mktemp "$activation.XXXXXX")
@@ -338,7 +340,7 @@ trap 'rm -f -- "$activation_tmp"' EXIT
         printf 'export CHIPYARD_TOOLCHAIN_PREFIX=%q\n' "$toolchain"
     fi
     if [[ -n $container_image ]]; then
-        printf 'export PRESOLVE_CONTAINER_IMAGE=%q\n' "$container_image"
+        printf 'export TRUSS_CONTAINER_IMAGE=%q\n' "$container_image"
     fi
 } > "$activation_tmp"
 mv -f -- "$activation_tmp" "$activation"
@@ -346,30 +348,30 @@ configure_shell_startup
 if [[ -n $toolchain ]]; then
     printf 'Using Chipyard toolchain at %s.\n' "$toolchain"
 elif [[ -n $container_image ]]; then
-    printf 'Using the Chipyard container image %s. Run presolve toolchain setup to install Chipyard in persistent container storage.\n' "$container_image"
+    printf 'Using the Chipyard container image %s. Run truss toolchain setup to install Chipyard in persistent container storage.\n' "$container_image"
 else
     printf 'You can create and resolve workspaces now. Set CHIPYARD_TOOLCHAIN_PREFIX before compiling or simulating.\n'
 fi
 
-step '4/4 Create your first workspace'
+step '4/4 Create your first workshop'
 workspace=''
-if confirm 'Create a workspace now?'; then
-    if read -r -p 'Workspace directory [my-accelerator]: ' workspace; then
+if confirm 'Create a workshop now?'; then
+    if read -r -p 'Workshop directory [my-accelerator]: ' workspace; then
         workspace=${workspace:-my-accelerator}
-        CHIPYARD_TOOLCHAIN_PREFIX="$toolchain" "$stage/presolve" create-project "$workspace" || workspace=''
-        if [[ -n $workspace ]] && confirm 'Run presolve resolve now? This may download Chipyard sources.'; then
-            (cd -- "$workspace" && PRESOLVE_CONTAINER_IMAGE="$container_image" "$stage/presolve" resolve) ||
-                printf 'Resolution did not complete. Retry presolve resolve from your workspace.\n' >&2
+        CHIPYARD_TOOLCHAIN_PREFIX="$toolchain" "$stage/truss" create-workshop "$workspace" || workspace=''
+        if [[ -n $workspace ]] && confirm 'Run truss resolve now? This may download Chipyard sources.'; then
+            (cd -- "$workspace" && TRUSS_CONTAINER_IMAGE="$container_image" "$stage/truss" resolve) ||
+                printf 'Resolution did not complete. Retry truss resolve from your workspace.\n' >&2
         fi
     fi
 fi
-printf '\nActivate presolve in your current shell\n  source %q\n' "$activation"
+printf '\nActivate truss in your current shell\n  source %q\n' "$activation"
 if [[ -n $workspace ]]; then
     printf '  cd -- %q\n' "$workspace"
 else
-    printf '  presolve create-project my-accelerator\n  cd my-accelerator\n'
+    printf '  truss create-workshop my-accelerator\n  cd my-accelerator\n'
 fi
 if [[ -n $container_image ]]; then
-    printf '  presolve toolchain setup\n'
+    printf '  truss toolchain setup\n'
 fi
-printf '  presolve resolve\n  presolve build baseline\n  presolve run baseline ./program.elf\n'
+printf '  truss resolve\n  truss build baseline\n  truss run baseline ./program.elf\n'

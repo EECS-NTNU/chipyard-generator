@@ -1,7 +1,7 @@
 #!/bin/sh
-export TMPDIR="${PRESOLVE_PODMAN_TMPDIR:-/tmp}"
+export TMPDIR="${TRUSS_PODMAN_TMPDIR:-/tmp}"
 export PODMAN_USERNS="${PODMAN_USERNS:-keep-id}"
-podman=${PRESOLVE_PODMAN_BIN:-/usr/bin/podman}
+podman=${TRUSS_PODMAN_BIN:-/usr/bin/podman}
 
 # VS Code probes an existing container with `exec` before running lifecycle hooks.
 # Recover only a devcontainer whose crun state has disappeared from node-local tmp.

@@ -11,7 +11,12 @@ import scala.util.control.NonFatal
 /** Records exact file changes so a migration can check and restore them later. */
 private[cli] object MigrationJournal {
   final case class FileChange(relative: String, before: Option[Array[Byte]], after: Array[Byte]) {
-    def path(workspace: Path): Path = workspace.resolve(relative)
+    def path(workspace: Path): Path = {
+      val metadataPrefix = ToolCompatibility.metadataDirectory + "/"
+      if (relative.startsWith(metadataPrefix))
+        ToolCompatibility.metadata(workspace).resolve(relative.stripPrefix(metadataPrefix))
+      else workspace.resolve(relative)
+    }
   }
 
   final case class Snapshot(changes: Vector[FileChange], createdDirectories: Vector[String])
@@ -23,7 +28,8 @@ private[cli] object MigrationJournal {
   case object UseTarget extends Resolution
   final case class UseEdited(content: Array[Byte]) extends Resolution
 
-  def path(workspace: Path, version: String): Path = workspace.resolve(s".presolve/migrations/$version")
+  def path(workspace: Path, version: String): Path =
+    ToolCompatibility.metadata(workspace).resolve(s"migrations/$version")
 
   def exists(workspace: Path, version: String): Boolean = Files.exists(path(workspace, version))
 
@@ -41,13 +47,14 @@ private[cli] object MigrationJournal {
   }
 
   def applyChanges(workspace: Path, version: String, directories: Vector[String],
-      changes: Vector[FileChange]): Unit = {
+      changes: Vector[FileChange], beforeWrite: () => Unit = () => ()): Unit = {
     val journal = path(workspace, version)
     if (Files.exists(journal))
-      throw new IOException(s"An upgrade journal already exists at $journal. Run presolve downgrade-project first.")
+      throw new IOException(s"An upgrade journal already exists at $journal. Run truss downgrade-workshop first.")
     val createdDirectories = directories.filterNot(relative => directoryExists(workspace.resolve(relative)))
     directories.foreach(relative => Files.createDirectories(workspace.resolve(relative)))
-    writeJournal(journal, changes, createdDirectories)
+    writeJournal(path(workspace, version), changes, createdDirectories)
+    beforeWrite()
     changes.foreach(change => Files.write(change.path(workspace), change.after))
   }
 
@@ -69,6 +76,14 @@ private[cli] object MigrationJournal {
       else None
     }
 
+  def resume(workspace: Path, snapshot: Snapshot, beforeWrite: () => Unit): Unit = {
+    val changed = conflicts(workspace, snapshot)
+    if (changed.nonEmpty)
+      throw new IOException(s"Cannot resume upgrade because ${changed.head.change.relative} changed.")
+    beforeWrite()
+    snapshot.changes.foreach(change => Files.write(change.path(workspace), change.after))
+  }
+
   def originalVersion(workspace: Path, version: String, managedFiles: Set[String],
       managedDirectories: Vector[String], marker: String): Option[String] = {
     val snapshot = readJournal(path(workspace, version), managedFiles, managedDirectories, marker)
@@ -76,7 +91,8 @@ private[cli] object MigrationJournal {
   }
 
   def restore(workspace: Path, version: String, snapshot: Snapshot,
-      conflicts: Vector[Conflict] = Vector.empty, resolutions: Map[Int, Resolution] = Map.empty): Unit = {
+      conflicts: Vector[Conflict] = Vector.empty, resolutions: Map[Int, Resolution] = Map.empty,
+      beforeCleanup: () => Unit = () => ()): Unit = {
     val byIndex = conflicts.map(conflict => conflict.index -> conflict).toMap
     if (resolutions.keySet != byIndex.keySet)
       throw new IOException("Every migration conflict must be resolved before downgrading.")
@@ -101,6 +117,7 @@ private[cli] object MigrationJournal {
         case None =>
       }
     }
+    beforeCleanup()
     deleteJournal(path(workspace, version), snapshot.changes)
     snapshot.createdDirectories.reverse.foreach { relative =>
       try Files.deleteIfExists(workspace.resolve(relative))

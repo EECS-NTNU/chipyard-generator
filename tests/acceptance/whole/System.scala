@@ -6,7 +6,7 @@ import chipyard.iobinders.UARTPort
 import localcounter.LocalCounter
 import org.chipsalliance.cde.config.Config
 import org.json4s.JInt
-import presolve.ElaborationParameters
+import truss.ElaborationParameters
 
 class WithCheckedCounter extends Config((site, here, up) => {
   case HarnessBinders =>

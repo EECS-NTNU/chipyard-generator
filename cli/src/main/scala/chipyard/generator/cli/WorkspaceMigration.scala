@@ -2,7 +2,8 @@ package chipyard.generator.cli
 
 import java.io.File
 import java.net.JarURLConnection
-import java.nio.file.{Files, Path, Paths}
+import java.nio.channels.FileChannel
+import java.nio.file.{Files, Path, Paths, StandardOpenOption}
 import java.util.jar.JarFile
 import scala.collection.JavaConverters._
 import scala.util.Try
@@ -91,8 +92,21 @@ private object WorkspaceMigration {
     case Some(version) => steps.exists(_.fromVersion == version)
   }
 
-  def upgrade(workspace: Path, target: Option[String] = None): Vector[String] = {
-    val destination = target.getOrElse(latestVersion)
+  private def withWorkshopLock[A](workshop: Path)(operation: => A): A = {
+    val output = Files.createDirectories(workshop.resolve("target"))
+    val channel = FileChannel.open(output.resolve("truss-migration.lock"),
+      StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+    try {
+      val lock = channel.lock()
+      try operation
+      finally lock.release()
+    } finally channel.close()
+  }
+
+  def upgrade(workspace: Path, target: Option[String] = None): Vector[String] =
+    withWorkshopLock(workspace) { upgradeTo(workspace, target.getOrElse(latestVersion)) }
+
+  private def upgradeTo(workspace: Path, destination: String): Vector[String] = {
     val destinationIndex = steps.indexWhere(_.toVersion == destination)
     if (destinationIndex < 0)
       throw new IllegalArgumentException(s"Unknown upgrade target '$destination'.")
@@ -117,10 +131,13 @@ private object WorkspaceMigration {
     pendingStep(workspace).orElse(recorded.flatMap(version => steps.find(_.toVersion == version)))
       .getOrElse(throw new IllegalArgumentException("No recorded workspace upgrade can be downgraded."))
 
-  def downgrade(workspace: Path, target: Option[String] = None): Vector[String] = target match {
-    case None => stepToUndo(workspace, ToolCompatibility.recordedVersion(workspace)).down(workspace)
-    case Some(destination) => downgradeTo(workspace, destination)
-  }
+  def downgrade(workspace: Path, target: Option[String] = None): Vector[String] =
+    withWorkshopLock(workspace) {
+      target match {
+        case None => stepToUndo(workspace, ToolCompatibility.recordedVersion(workspace)).down(workspace)
+        case Some(destination) => downgradeTo(workspace, destination)
+      }
+    }
 
   private def downgradeTo(workspace: Path, destination: String): Vector[String] = {
     val recorded = ToolCompatibility.recordedVersion(workspace)
