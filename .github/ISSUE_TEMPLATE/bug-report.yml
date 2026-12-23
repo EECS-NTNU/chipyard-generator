@@ -1,5 +1,5 @@
 name: Bug report
-description: Report unexpected behavior in the Chipyard Generator sbt plugin or resolver.
+description: Report unexpected behavior in the Truss sbt plugin or resolver.
 labels: ["bug"]
 body:
   - type: textarea

@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Chipyard Generator documentation
+  - name: Truss documentation
     url: https://github.com/EECS-NTNU/chipyard-generator#readme
     about: Find installation steps, workspace examples, and resolver commands.
