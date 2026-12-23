@@ -9,7 +9,7 @@ hardwareDependencies := {
   val revisions = IO.readLines(pins)
   val repository = (fixture / "remote").toURI.toString
   Seq(
-    Generator.git("example-core", repository, revisions(0), alias = "baseline"),
-    Generator.git("example-core", repository, revisions(1), alias = "experimental")
+    Member.git("example-core", repository, revisions(0), alias = "baseline"),
+    Member.git("example-core", repository, revisions(1), alias = "experimental")
   )
 }

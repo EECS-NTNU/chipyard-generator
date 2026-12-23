@@ -7,27 +7,27 @@ final case class LocalSource(path: Path) extends Source
 final case class GitSource(url: String, ref: String) extends Source
 final case class ChipyardSource(project: String) extends Source
 
-final case class Generator(
+final case class Member(
     name: String,
     source: Source,
     alias: Option[String] = None,
-    dependencies: Vector[Generator] = Vector.empty
+    dependencies: Vector[Member] = Vector.empty
 ) {
   def id: String = alias.getOrElse(name)
 
-  def requires(dependencies: Generator*): Generator =
+  def requires(dependencies: Member*): Member =
     copy(dependencies = this.dependencies ++ dependencies)
 }
 
-object Generator {
-  def local(name: String, path: java.io.File, alias: String = ""): Generator =
-    Generator(name, LocalSource(path.toPath), Option(alias).filter(_.nonEmpty))
+object Member {
+  def local(name: String, path: java.io.File, alias: String = ""): Member =
+    Member(name, LocalSource(path.toPath), Option(alias).filter(_.nonEmpty))
 
-  def git(name: String, url: String, ref: String, alias: String = ""): Generator =
-    Generator(name, GitSource(url, ref), Option(alias).filter(_.nonEmpty))
+  def git(name: String, url: String, ref: String, alias: String = ""): Member =
+    Member(name, GitSource(url, ref), Option(alias).filter(_.nonEmpty))
 
-  def chipyard(name: String, alias: String = ""): Generator =
-    Generator(name, ChipyardSource(name), Option(alias).filter(_.nonEmpty))
+  def chipyard(name: String, alias: String = ""): Member =
+    Member(name, ChipyardSource(name), Option(alias).filter(_.nonEmpty))
 }
 
 final case class RecipeProject(

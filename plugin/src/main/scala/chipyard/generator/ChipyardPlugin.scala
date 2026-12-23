@@ -8,9 +8,9 @@ import sbt.complete.DefaultParsers.spaceDelimited
 
 object ChipyardPlugin extends AutoPlugin {
   object autoImport {
-    val Generator = chipyard.generator.Generator
+    val Member = chipyard.generator.Member
     val chipyardVersion = settingKey[String]("Exact Chipyard commit. Empty for a platform-independent workspace.")
-    val hardwareDependencies = settingKey[Seq[chipyard.generator.Generator]]("Workspace hardware dependency roots.")
+    val hardwareDependencies = settingKey[Seq[chipyard.generator.Member]]("Workspace hardware dependency roots.")
     val hardwareToolchain = settingKey[Map[String, String]]("Additional toolchain pins for the workspace.")
     val hardwareCacheDirectory = settingKey[File]("Shared cache for pinned hardware sources.")
     val hardwareOffline = settingKey[Boolean]("Resolve exclusively from prefetched sources.")

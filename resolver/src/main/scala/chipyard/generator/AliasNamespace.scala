@@ -124,7 +124,7 @@ private[generator] object AliasNamespace {
     case declaration: Defn.Var => declaration.pats.exists(patternBinds(_, name.value))
     case declaration: Decl.Val => declaration.pats.exists(patternBinds(_, name.value))
     case declaration: Decl.Var => declaration.pats.exists(patternBinds(_, name.value))
-    case declaration: Member => declaration.name.value == name.value
+    case declaration: scala.meta.Member => declaration.name.value == name.value
     case imp: Import if imp.pos.end <= name.pos.start =>
       imp.importers.exists { importer =>
         importer.importees.exists {
@@ -142,7 +142,7 @@ private[generator] object AliasNamespace {
   private def parameterBinds(tree: Tree, name: String): Boolean = tree match {
     case parameter: Term.Param => parameter.name.value == name
     case parameter: Type.Param => parameter.name.value == name
-    case clause: Member.ParamClauseGroup => clause.children.exists(parameterBinds(_, name))
+    case clause: scala.meta.Member.ParamClauseGroup => clause.children.exists(parameterBinds(_, name))
     case clause: Term.ParamClause => clause.values.exists(parameterBinds(_, name))
     case clause: Type.ParamClause => clause.values.exists(parameterBinds(_, name))
     case constructor: Ctor.Primary => constructor.paramClauses.exists(parameterBinds(_, name))

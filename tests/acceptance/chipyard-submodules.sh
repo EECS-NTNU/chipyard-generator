@@ -29,7 +29,7 @@ done
 
 printf '%s\n' 'Selects Gemmini, checks its pin, and elaborates its stock Chipyard configuration.'
 cp -- "$workspace/build.sbt" "$workspace/default-build.sbt.saved"
-printf '\nhardwareDependencies += Generator.chipyard("gemmini")\n' >> "$workspace/build.sbt"
+printf '\nhardwareDependencies += Member.chipyard("gemmini")\n' >> "$workspace/build.sbt"
 mkdir -p -- "$workspace/config/gemmini"
 cat > "$workspace/config/gemmini/System.scala" <<'EOF'
 package submodulefixture

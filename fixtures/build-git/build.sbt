@@ -7,5 +7,5 @@ hardwareDependencies := {
   val fixture = baseDirectory.value / ".fixture"
   val pin = fixture / "revision"
   if (!pin.isFile) sys.error("Run ./prepare.sh to create the pinned Git generator.")
-  Seq(Generator.git("git-counter", (fixture / "remote").toURI.toString, IO.read(pin).trim))
+  Seq(Member.git("git-counter", (fixture / "remote").toURI.toString, IO.read(pin).trim))
 }

@@ -9,12 +9,12 @@ final class Resolver(cache: GitCache) {
 
   def resolve(
       workspace: Path,
-      declarations: Seq[Generator],
+      declarations: Seq[Member],
       platform: Option[PlatformRecipe] = None,
       toolchain: Map[String, String] = Map.empty
   ): Resolution = {
     val rootDirectory = workspace.toRealPath()
-    val roots = declarations.toVector ++ platform.toVector.map(_ => Generator.chipyard(platformId))
+    val roots = declarations.toVector ++ platform.toVector.map(_ => Member.chipyard(platformId))
     roots.foreach(validate)
     roots.groupBy(_.id).toVector.sortBy(_._1).collectFirst {
       case (id, instances) if instances.size > 1 => id
@@ -27,13 +27,13 @@ final class Resolver(cache: GitCache) {
           s"but ${platform.get.id} requires ${platformTools(tool)}.")
     }
     val requirements = mutable.Map.empty[String, Requirement]
-    val visited = mutable.Set.empty[Generator]
+    val visited = mutable.Set.empty[Member]
     val active = mutable.Set.empty[String]
     val sharedNames = platform.toVector.flatMap(_.projects.collect {
       case (name, project) if project.shared => name
     }).toSet ++ platform.map(_ => platformId)
 
-    def visit(generator: Generator, parents: Vector[String]): Unit = {
+    def visit(generator: Member, parents: Vector[String]): Unit = {
       validate(generator)
       val path = parents :+ generator.id
       val id = generator.id
@@ -57,8 +57,8 @@ final class Resolver(cache: GitCache) {
             val definition = selected.projects.getOrElse(project, throw new ResolutionException(
               s"Recipe ${selected.id} has no Chipyard generator '$project'. " +
                 s"Supported names: ${selected.projects.keys.toVector.sorted.mkString(", ")}."))
-            (Some(s"${selected.id}:$project"), Vector(Generator.chipyard(platformId)) ++
-              definition.dependencies.map(name => Generator.chipyard(name)))
+            (Some(s"${selected.id}:$project"), Vector(Member.chipyard(platformId)) ++
+              definition.dependencies.map(name => Member.chipyard(name)))
           }
         case _ => (None, Vector.empty)
       }
@@ -90,7 +90,7 @@ final class Resolver(cache: GitCache) {
         case ChipyardSource(`platformId`) =>
           val recipe = platform.get
           val selectedSubmodules = requirements.valuesIterator.map(_.generator).collect {
-            case selected @ Generator(_, ChipyardSource(project), _, _)
+            case selected @ Member(_, ChipyardSource(project), _, _)
                 if project != platformId && selected.id == selected.name => recipe.projects(project).submodule
           }.toVector
           val paths = (recipe.buildSubmodules ++ selectedSubmodules).distinct
@@ -126,14 +126,14 @@ final class Resolver(cache: GitCache) {
 object Resolver {
   private val platformId = "chipyard"
 
-  private final case class Requirement(generator: Generator, recipe: Option[String], edges: Vector[String],
+  private final case class Requirement(generator: Member, recipe: Option[String], edges: Vector[String],
       path: Vector[String]) {
     def describe: String =
       s"${path.mkString(" -> ")} requires ${generator.name} from ${generator.source} with dependencies " +
         edges.mkString("[", ", ", "]")
   }
 
-  private def validate(generator: Generator): Unit =
+  private def validate(generator: Member): Unit =
     (generator.name +: generator.alias.toVector).foreach { name =>
       if (!name.matches("[a-zA-Z_][a-zA-Z0-9_-]*"))
         throw new ResolutionException(s"Invalid dependency name or alias '$name'. Use letters, digits, '_' or '-'.")

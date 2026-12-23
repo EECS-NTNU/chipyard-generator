@@ -8,7 +8,7 @@ hardwareDependencies := {
   val repository = (fixture / "remote").toURI.toString
 
   Seq(
-    Generator.git("counter", repository, IO.read(fixture / "baseline").trim, "counter_baseline"),
-    Generator.git("counter", repository, IO.read(fixture / "experimental").trim, "counter_experimental")
+    Member.git("counter", repository, IO.read(fixture / "baseline").trim, "counter_baseline"),
+    Member.git("counter", repository, IO.read(fixture / "experimental").trim, "counter_experimental")
   )
 }

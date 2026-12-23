@@ -26,9 +26,9 @@ object ResolverChecks {
     val cache = new GitCache(cacheRoot)
     val resolver = new Resolver(cache)
     val url = repository.toUri.toString
-    val oldCore = Generator.git("core", url, baseline, "baseline")
-    val newCore = Generator.git("core", url, experimental, "experimental")
-    val localCore = Generator.local("local", local.toFile)
+    val oldCore = Member.git("core", url, baseline, "baseline")
+    val newCore = Member.git("core", url, experimental, "experimental")
+    val localCore = Member.local("local", local.toFile)
     val roots = Vector(localCore, oldCore, newCore)
 
     val lock = workspace.resolve("hardware.lock")
@@ -107,7 +107,7 @@ object ResolverChecks {
 
     println("Reports a cache miss for an uncached revision in offline mode.")
     expect("Offline cache miss") {
-      offline.resolve(workspace, Vector(Generator.git("uncached", url, "a" * 40)))
+      offline.resolve(workspace, Vector(Member.git("uncached", url, "a" * 40)))
     }
 
     println("Resolves a platform recipe and its transitive submodule at the pinned commit.")
@@ -136,18 +136,18 @@ object ResolverChecks {
     assert(platformGit(defaults).submodules.map(_._1) == Vector("generators/base"))
     assert(platformGit(defaults).checkout.pins.exists(_.path == "generators/wrapper"))
     expect("Offline cache miss", "dependency.git") {
-      offline.resolve(workspace, Vector(Generator.chipyard("wrapper")), Some(recipe))
+      offline.resolve(workspace, Vector(Member.chipyard("wrapper")), Some(recipe))
     }
 
-    val platformGraph = resolver.resolve(workspace, Vector(Generator.chipyard("wrapper")), Some(recipe))
+    val platformGraph = resolver.resolve(workspace, Vector(Member.chipyard("wrapper")), Some(recipe))
     assert(platformGraph.nodes.find(_.id == "wrapper").get.dependencies == Vector("chipyard", "core"))
     assert(platformGraph.nodes.find(_.id == "core").get.source.asInstanceOf[ResolvedGit].checkout.commit == pinnedCommit)
     assert(platformGit(platformGraph).submodules.map { case (path, source) => path -> source.commit } ==
       Vector("generators/base" -> baseCommit, "generators/core" -> pinnedCommit, "generators/wrapper" -> optionalCommit))
-    assert(offline.resolve(workspace, Vector(Generator.chipyard("wrapper")), Some(recipe)) == platformGraph)
+    assert(offline.resolve(workspace, Vector(Member.chipyard("wrapper")), Some(recipe)) == platformGraph)
     assert(offline.resolve(workspace, Nil, Some(recipe)) == defaults)
 
-    val aliased = resolver.resolve(workspace, Vector(Generator.chipyard("wrapper", alias = "comparison")), Some(recipe))
+    val aliased = resolver.resolve(workspace, Vector(Member.chipyard("wrapper", alias = "comparison")), Some(recipe))
     assert(platformGit(aliased).submodules.map(_._1) == Vector("generators/base", "generators/core"))
     assert(aliased.nodes.find(_.id == "comparison").get.source.asInstanceOf[ResolvedGit].checkout.commit == optionalCommit)
     val direct = cache.withSubmodules(cache.get(platformSource))
