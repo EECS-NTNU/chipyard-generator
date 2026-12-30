@@ -93,6 +93,11 @@ object ResolverChecks {
     write(generated.resolve("generated.txt"), "generated output")
     assert(resolver.resolve(workspace, roots) == resolved)
 
+    println("Reports a dangling symlink in a local source as a resolution error.")
+    val dangling = Files.createSymbolicLink(local.resolve("Dangling.scala"), java.nio.file.Paths.get("missing.scala"))
+    expect("Cannot follow symlink", "Dangling.scala") { resolver.resolve(workspace, roots) }
+    Files.delete(dangling)
+
     println("Detects local source changes and updates the lock only on explicit resolve.")
     write(targetPackage.resolve("Source.scala"), "object ChangedBuildInput")
     val changed = resolver.resolve(workspace, roots)

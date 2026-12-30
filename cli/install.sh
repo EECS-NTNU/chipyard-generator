@@ -67,6 +67,8 @@ if [ "$container" = true ]; then
 fi
 
 "$bundle/truss" --help >/dev/null
+# Clear the previous libraries because the launcher loads every JAR in this directory.
+rm -rf -- "$release/lib"
 mkdir -p -- "$release/lib" "$ivy_home/local"
 cp -R -- "$bundle/lib/." "$release/lib/"
 cp -p -- "$bundle/truss" "$release/truss"

@@ -454,7 +454,7 @@ object ChipyardBuild {
         else if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
           Files.copy(path, copy, StandardCopyOption.COPY_ATTRIBUTES)
         else if (Files.isSymbolicLink(path) && !Files.readSymbolicLink(path).isAbsolute &&
-            path.toRealPath().startsWith(root))
+            FilesSupport.linkTarget(path).startsWith(root))
           Files.copy(path, copy, LinkOption.NOFOLLOW_LINKS)
         else throw new ResolutionException(s"Unsupported source or resource in generated Chipyard build: $path")
       } finally paths.close()

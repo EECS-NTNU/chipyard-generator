@@ -70,7 +70,7 @@ mkdir -p "$conflict"
 printf '%s\n' 'enablePlugins(ChipyardPlugin)' > "$conflict/build.sbt"
 (cd "$conflict" && "$truss" upgrade-workshop 0.1.2) > "$work/conflict-upgrade.log"
 printf '%s\n' 'build.jobs=7' > "$conflict/.presolve/profiles/default.properties"
-if (cd "$conflict" && "$truss" downgrade-workshop) > "$work/conflict.log" 2>&1; then
+if (cd "$conflict" && "$truss" downgrade-workshop) < /dev/null > "$work/conflict.log" 2>&1; then
   printf '%s\n' 'Unexpectedly downgraded an edited profile.' >&2
   exit 1
 fi
@@ -166,6 +166,12 @@ if (cd "$future" && "$truss" upgrade-workshop 0.1.2) > "$work/future.log" 2>&1; 
 fi
 grep -Fq "unknown toolVersion '9.9.0'" "$work/future.log"
 [[ ! -e $future/.presolve/profiles ]]
+
+if "$truss" create-workshop "$work/missing/child" > "$work/missing-parent.log" 2>&1; then
+  printf '%s\n' 'Unexpectedly created a workshop in a missing directory.' >&2
+  exit 1
+fi
+grep -Fq "Parent directory does not exist: $work/missing" "$work/missing-parent.log"
 
 "$truss" create-workshop "$work/fresh" > "$work/create.log"
 grep -Fxq '0.1.3' "$work/fresh/.truss/tool-version"

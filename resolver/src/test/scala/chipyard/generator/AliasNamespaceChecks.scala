@@ -75,6 +75,27 @@ object AliasNamespaceChecks {
           |  }
           |}
           |""".stripMargin)
+      println("Preserves names bound by for comprehensions from the enumerator that follows their binding.")
+      val loops = source("Loops.scala",
+        """package generator
+          |object Loops {
+          |  def bound(xs: Seq[String]) = for (generator <- xs) yield generator.length
+          |  def assigned(xs: Seq[String]) = for { x <- xs; generator = x; if generator.nonEmpty } yield generator.length
+          |  def source = for { x <- generator.items; generator <- generator.more(x) } yield generator.length
+          |  def effect(xs: Seq[String]): Unit = for (generator <- xs) println(generator.length)
+          |  def after(xs: Seq[String]) = { for (generator <- xs) println(generator.length); generator.util.value }
+          |}
+          |""".stripMargin)
+      assert(relocate(loops) ==
+        """package generator_baseline
+          |object Loops {
+          |  def bound(xs: Seq[String]) = for (generator <- xs) yield generator.length
+          |  def assigned(xs: Seq[String]) = for { x <- xs; generator = x; if generator.nonEmpty } yield generator.length
+          |  def source = for { x <- generator_baseline.items; generator <- generator_baseline.more(x) } yield generator.length
+          |  def effect(xs: Seq[String]): Unit = for (generator <- xs) println(generator.length)
+          |  def after(xs: Seq[String]) = { for (generator <- xs) println(generator.length); generator_baseline.util.value }
+          |}
+          |""".stripMargin)
       println("Relocates a top-level package object and its generator references.")
       assert(relocate(packageObject) == "package object generator_baseline { val tool = generator_baseline.util.Tool() }\n")
       println("Preserves relative package names and visibility qualifiers in nested package blocks.")

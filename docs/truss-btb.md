@@ -112,7 +112,7 @@ for run_dir in "$baseline_run" "$custom_run"; do
 done
 ```
 
-Expect only `BTBBranchPredictorBank` in the baseline results and only `FixtureBTB` in the custom results. The build's `run.json` records the blueprint, lock fingerprint, and toolchain. Under `sourceSelection.activeScalaSources`, the custom build manifest includes `workshop:integrations/boom/src/main/scala/WithFixtureBTB.scala`. The baseline manifest omits that adapter. The simulation directory printed after `Generated Chipyard run:` contains an ELF checksum and build reference in its own `run.json`. [Acceptance checks](../tests/acceptance/generator-simulation.sh)
+Expect only `BTBBranchPredictorBank` in the baseline results and only `FixtureBTB` in the custom results. The build's `run.json` records the blueprint name under `experiment`, the lock fingerprint, and toolchain. Under `sourceSelection.activeScalaSources`, the custom build manifest includes `workspace:integrations/boom/src/main/scala/WithFixtureBTB.scala`. The baseline manifest omits that adapter. The simulation directory printed after `Generated Chipyard run:` contains an ELF checksum and build reference in its own `run.json`. [Acceptance checks](../tests/acceptance/generator-simulation.sh)
 
 ## Integrate your own BTB
 
@@ -154,4 +154,4 @@ truss build litebtb
 truss run litebtb ./branches.elf
 ```
 
-Check for `*** PASSED ***`, then use the [RTL check above](#verify-which-btb-was-generated) with the `litebtb` run directory. Look for `LiteBTBBranchPredictorBank` in place of the stock main BTB and check `run.json` for `blueprint: litebtb` and the selected adapter. Add directed tests that train branches in different BTB sets with the same tag, force a UTB eviction and pointer reuse, and check that the old target never hits in the prototype. Also test multiple instruction slots and simultaneous lookup and update. The bundled ELF checks basic execution. Use larger branch footprints to measure the effect on BTB misses and account for UTB storage, pointers, and eviction metadata when comparing storage.
+Check for `*** PASSED ***`, then use the [RTL check above](#verify-which-btb-was-generated) with the `litebtb` run directory. Look for `LiteBTBBranchPredictorBank` in place of the stock main BTB and check `run.json` for `"experiment": "litebtb"` and the selected adapter. Add directed tests that train branches in different BTB sets with the same tag, force a UTB eviction and pointer reuse, and check that the old target never hits in the prototype. Also test multiple instruction slots and simultaneous lookup and update. The bundled ELF checks basic execution. Use larger branch footprints to measure the effect on BTB misses and account for UTB storage, pointers, and eviction metadata when comparing storage.

@@ -115,6 +115,8 @@ private[generator] object AliasNamespace {
       body.selfOpt.exists(_.name.value == name.value) || body.stats.exists(binds(_, name))
     case body: Tree.WithStats => body.stats.exists(binds(_, name))
     case clause: Case => patternBinds(clause.pat, name.value)
+    case loop: Term.For => enumeratorBinds(loop.enums, name)
+    case loop: Term.ForYield => enumeratorBinds(loop.enums, name)
     case owner => owner.children.exists(parameterBinds(_, name.value))
   }
 
@@ -135,6 +137,15 @@ private[generator] object AliasNamespace {
       }
     case _ => false
   }
+
+  /** A `for` binding is visible after its enumerator, but not in that enumerator's own right-hand side. */
+  private def enumeratorBinds(enumerators: List[Enumerator], name: Name): Boolean =
+    enumerators.takeWhile(_.pos.end <= name.pos.start).exists {
+      case entry: Enumerator.Generator => patternBinds(entry.pat, name.value)
+      case entry: Enumerator.CaseGenerator => patternBinds(entry.pat, name.value)
+      case entry: Enumerator.Val => patternBinds(entry.pat, name.value)
+      case _ => false
+    }
 
   private def patternBinds(pattern: Pat, name: String): Boolean =
     pattern.collect { case Pat.Var(value) => value.value }.contains(name)

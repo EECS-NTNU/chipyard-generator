@@ -1,5 +1,6 @@
 package chipyard.generator
 
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, LinkOption, Path, StandardCopyOption}
@@ -21,6 +22,15 @@ private[generator] object FilesSupport {
   }
 
   def portable(path: Path): String = path.iterator().asScala.mkString("/")
+
+  /** Resolves a symbolic link, reporting dangling and cyclic links as resolution errors. */
+  def linkTarget(link: Path): Path =
+    try link.toRealPath()
+    catch {
+      case error: IOException =>
+        throw new ResolutionException(s"Cannot follow symlink $link to ${Files.readSymbolicLink(link)}. " +
+          "Remove it or fix its target.", error)
+    }
 
   def deleteTree(path: Path): Unit = {
     val paths = Files.walk(path)
@@ -77,7 +87,7 @@ private[generator] object LocalInputs {
         add(FilesSupport.portable(relative))
         if (Files.isSymbolicLink(file)) {
           val target = Files.readSymbolicLink(file)
-          val real = file.toRealPath()
+          val real = FilesSupport.linkTarget(file)
           if (target.isAbsolute || !real.startsWith(root) || !included(root.relativize(real)))
             throw new ResolutionException(s"Local input symlink $file must point to a relative input inside $root")
           add("link")

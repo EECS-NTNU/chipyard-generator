@@ -44,6 +44,9 @@ private object WorkspaceTemplate {
     if (!name.matches("[A-Za-z0-9][A-Za-z0-9_-]*"))
       throw new IllegalArgumentException("Use a project directory name starting with a letter or digit and containing only letters, digits, hyphens or underscores.")
 
+    if (!Files.isDirectory(workshop.getParent))
+      throw new IOException(s"Parent directory does not exist: ${workshop.getParent}")
+
     val packageName = "workspace_" + name.toLowerCase(Locale.ROOT).replace('-', '_')
     val organization = buildMetadata.getProperty("organization")
     val plugin = buildMetadata.getProperty("plugin")
