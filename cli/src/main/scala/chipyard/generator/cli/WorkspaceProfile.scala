@@ -44,6 +44,7 @@ private object WorkspaceProfile {
   private val options = Set("backend", "elaborate.jobs", "build.jobs", "run.randomSeed", "run.timeoutCycles",
     "fpga.checkout", "fpga.board", "fpga.config", "fpga.configPackage", "firesim.checkout", "firesim.manager",
     "firesim.buildConfig", "firesim.buildRecipes", "firesim.runtimeConfig", "firesim.hwdb", "firesim.passMarker",
+    "firesim.hostCheck",
     "vivado.executable", "vivado.settings")
 
   def load(workspace: Path, name: String, allowMissing: => Boolean): WorkspaceProfile = {

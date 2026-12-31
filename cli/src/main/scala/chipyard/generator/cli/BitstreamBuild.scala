@@ -26,6 +26,8 @@ private object BitstreamBuild {
       val buildConfig = file(profile.path("firesim.buildConfig").getOrElse(manager.resolve("deploy/config_build.yaml")))
       val buildRecipes = fireSimRecipes(profile, manager)
       val command = Vector(executable.toString, "buildbitstream", "-b", buildConfig.toString, "-r", buildRecipes.toString)
+      val checkStatus = checkBeforeFireSim(profile, manager, setup, None, Some(buildConfig), environment)
+      if (checkStatus != 0) return checkStatus
       val status = run(profile, manager, setup, None, command, environment)
       if (status == 0) println(s"FireSim build hardware database entries: ${manager.resolve("deploy/built-hwdb-entries")}")
       status
@@ -38,24 +40,60 @@ private object BitstreamBuild {
       val runtime = file(profile.path("firesim.runtimeConfig").getOrElse(manager.resolve("deploy/config_runtime.yaml")))
       val hwdb = file(profile.path("firesim.hwdb").getOrElse(manager.resolve("deploy/config_hwdb.yaml")))
       val recipes = fireSimRecipes(profile, manager)
-      val script = Files.createTempFile("truss-firesim-run-", ".py")
-      try {
-        val source = getClass.getResourceAsStream("/firesim-run.py")
-        if (source == null) throw new IOException("The Truss FireSim workload runner is missing.")
-        try Files.copy(source, script, StandardCopyOption.REPLACE_EXISTING)
-        finally source.close()
-        val command = Vector("python3", script.toString, executable.toString, runtime.toString,
-          hwdb.toString, recipes.toString, workload.toString, profile.get("firesim.passMarker").getOrElse(""))
-        run(profile, manager, setup, None, command, environment)
-      } finally Files.deleteIfExists(script)
+      val checkStatus = checkBeforeFireSim(profile, manager, setup, Some(runtime), None, environment)
+      if (checkStatus != 0) return checkStatus
+      runPython(profile, manager, setup, "firesim-run.py", Vector(executable.toString, runtime.toString,
+        hwdb.toString, recipes.toString, workload.toString, profile.get("firesim.passMarker").getOrElse("")), environment)
     }
+  }
+
+  /** Inspects the U250 and V80 hosts in the profile's FireSim configuration without changing them. */
+  def checkFpga(invocation: Path, profile: WorkspaceProfile, environment: Map[String, String]): Int = {
+    if (!profile.usesFireSim)
+      throw new IllegalArgumentException(s"Profile '${profile.name}' does not use FireSim. Select one such as firesim-u250 or firesim-v80.")
+    withFireSim(invocation, profile, environment, prepare = false) { (manager, setup, _) =>
+      def config(key: String, default: String): Option[Path] =
+        Some(profile.path(key).getOrElse(manager.resolve(default))).filter(BitstreamCheckout.readableFile)
+      val runtime = config("firesim.runtimeConfig", "deploy/config_runtime.yaml")
+      val build = config("firesim.buildConfig", "deploy/config_build.yaml")
+      if (runtime.isEmpty && build.isEmpty)
+        throw new IllegalArgumentException(s"Profile '${profile.name}' has no readable FireSim runtime or build configuration.")
+      checkHosts(profile, manager, setup, "explicit", runtime, build, environment)
+    }
+  }
+
+  private def checkBeforeFireSim(profile: WorkspaceProfile, manager: Path, setup: Path,
+      runtime: Option[Path], build: Option[Path], environment: Map[String, String]): Int =
+    profile.get("firesim.hostCheck").getOrElse("on") match {
+      case "on" => checkHosts(profile, manager, setup, "automatic", runtime, build, environment)
+      case "off" => 0
+      case value => throw new IllegalArgumentException(s"Invalid firesim.hostCheck: '$value'. Use on or off.")
+    }
+
+  private def checkHosts(profile: WorkspaceProfile, manager: Path, setup: Path, mode: String,
+      runtime: Option[Path], build: Option[Path], environment: Map[String, String]): Int = {
+    val recipes = build.fold("")(_ => fireSimRecipes(profile, manager).toString)
+    runPython(profile, manager, setup, "firesim-check.py", Vector(mode, manager.toString,
+      runtime.fold("")(_.toString), build.fold("")(_.toString), recipes), environment)
+  }
+
+  private def runPython(profile: WorkspaceProfile, manager: Path, setup: Path, resource: String,
+      arguments: Vector[String], environment: Map[String, String]): Int = {
+    val script = Files.createTempFile("truss-firesim-", ".py")
+    try {
+      val source = getClass.getResourceAsStream(s"/$resource")
+      if (source == null) throw new IOException(s"The Truss resource $resource is missing.")
+      try Files.copy(source, script, StandardCopyOption.REPLACE_EXISTING)
+      finally source.close()
+      run(profile, manager, setup, None, Vector("python3", script.toString) ++ arguments, environment)
+    } finally Files.deleteIfExists(script)
   }
 
   private def fireSimRecipes(profile: WorkspaceProfile, manager: Path): Path =
     file(profile.path("firesim.buildRecipes").getOrElse(manager.resolve("deploy/config_build_recipes.yaml")))
 
-  private def withFireSim(invocation: Path, profile: WorkspaceProfile, environment: Map[String, String])
-      (action: (Path, Path, Path) => Int): Int = {
+  private def withFireSim(invocation: Path, profile: WorkspaceProfile, environment: Map[String, String],
+      prepare: Boolean = true)(action: (Path, Path, Path) => Int): Int = {
     import BitstreamCheckout._
 
     val (manager, checkout) = profile.path("firesim.manager") match {
@@ -76,10 +114,11 @@ private object BitstreamBuild {
           throw new IllegalArgumentException(s"firesim.checkout must point to a Chipyard checkout with a FireSim submodule: $selected")
         (selected.resolve(firesimManager), Some(selected))
     }
-    val status = checkout.fold(0)(prepareFireSim(_, environment))
-    if (status != 0) return status
-
-    writableDirectory(manager, "FireSim manager")
+    if (prepare) {
+      val status = checkout.fold(0)(prepareFireSim(_, environment))
+      if (status != 0) return status
+      writableDirectory(manager, "FireSim manager")
+    }
     val setup = file(manager.resolve("sourceme-manager.sh"))
     val executable = executableFile(manager.resolve("deploy/firesim"))
     action(manager, setup, executable)

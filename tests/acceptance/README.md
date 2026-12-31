@@ -15,7 +15,7 @@ Use **Actions → Truss CI → Run workflow** and choose an entry from **Job**. 
 
 The generator simulation suite checks the elaborated counter width and custom BTB dimensions in the build's `run.json`.
 
-Run `sbt cli/stage` and `bash tests/acceptance/bitstream-backends.sh` to check the FPGA and FireSim launchers locally. The test uses temporary Git repositories and stand-ins for the build tools. It exercises FireSim setup, profile-based builds, FPGA programming and workload command ordering, UART collection, and pass marker checking. The mock workload test needs Python 3 with PyYAML.
+Run `sbt cli/stage` and `bash tests/acceptance/bitstream-backends.sh` to check the FPGA and FireSim launchers locally. The test uses temporary Git repositories and stand-ins for the build tools. It exercises FireSim setup, profile-based builds, FPGA programming and workload command ordering, UART collection, and pass marker checking. It also checks the U250 and V80 host checks against a simulated host, and that the FireSim commands are the same with the checks on and off. The mock workload test needs Python 3 with PyYAML.
 
 ## Idun FireSim smoke test
 

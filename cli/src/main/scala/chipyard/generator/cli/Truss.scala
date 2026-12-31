@@ -8,7 +8,8 @@ import scala.collection.JavaConverters._
 
 object Truss {
   private val profiledCommands =
-    Set("standalone", "compile", "elaborate", "build", "run", "simulate", "build-fpga", "build-firesim")
+    Set("standalone", "compile", "elaborate", "build", "run", "simulate", "build-fpga", "build-firesim",
+      "check-fpga")
 
   private val usage =
     """Usage: truss [--profile <name>] <command> [arguments]
@@ -30,6 +31,8 @@ object Truss {
       |  --profile firesim build     Build the configured FireSim image
       |  build-fpga                    Build a bitstream in a configured Chipyard checkout
       |  build-firesim                 Build bitstreams from Chipyard or a configured FireSim manager
+      |  --profile <firesim-profile> check-fpga
+      |                              Check the U250 or V80 hosts without changing them
       |  software setup              Initialize FireMarshal in the configured Chipyard checkout
       |  software shell              Open Bash with the workspace's Chipyard Conda environment
       |  run <blueprint> <elf> [--build <build-dir>]
@@ -137,6 +140,10 @@ object Truss {
     case "build-firesim" :: Nil =>
       profiled(cwd, profileName, "build-firesim", "build", Nil) { (profile, environment) =>
         BitstreamBuild.firesim(cwd, profile, environment)
+      }
+    case "check-fpga" :: Nil =>
+      profiled(cwd, profileName, "check-fpga", "run", Nil) { (profile, environment) =>
+        BitstreamBuild.checkFpga(cwd, profile, environment)
       }
     case ("run" | "simulate") :: arguments =>
       profiled(cwd, profileName, "run", "run", arguments) { (profile, environment) =>
