@@ -128,6 +128,15 @@ truss --profile firesim-u250 run ./workload.json
 truss --profile firesim-v80 run ./workload.json
 ```
 
+Check the hosts before you start with `check-fpga`. It connects over SSH with FireSim's `~/firesim.pem` key when present, and changes nothing on the hosts.
+
+```sh
+truss --profile firesim-u250 check-fpga
+truss --profile firesim-v80 check-fpga
+```
+
+The command reads the board type and hosts from the profile's runtime and build YAML. On run hosts it checks the visible cards, the FPGA database, the FireSim scripts in `/usr/local/bin`, Vivado, and the U250's XDMA module for the running kernel. On build hosts it checks the Vivado version. `run` and `build` do the same checks first and stop on a failure that FireSim could not recover from. Warnings, and hosts that Truss cannot reach, do not stop them. Set `firesim.hostCheck=off` in the profile to skip the automatic checks. Other boards and run farm types are not checked.
+
 To build a bitstream, select a recipe for that board in its build YAML and run `truss --profile <profile> build`. FireSim writes a hardware database entry under its `deploy/built-hwdb-entries/`. Point the profile's `firesim.hwdb` at that entry to run the workload with your image.
 
 Attach executable scripts with `hooks.<command>.pre`, `hooks.<command>.post`, and `hooks.<command>.replace` for `compile`, `standalone`, `build`, `run`, `build-fpga`, or `build-firesim`. Scripts run from the workshop root with the selected phase environment and receive the original command arguments. `TRUSS_INVOCATION_DIR` gives the caller's original directory for resolving relative arguments. Scripts can also read `TRUSS_WORKSHOP`, `TRUSS_PROFILE`, and `TRUSS_COMMAND`. File and external state changes persist between scripts. Define environment shared across processes with the profile's `env` settings. A failed pre script stops execution. The post script runs after the built-in command or replacement returns and receives `TRUSS_EXIT_STATUS`. Its exit status is used if the main command succeeded.

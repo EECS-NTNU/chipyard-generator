@@ -187,6 +187,148 @@ for board in u250 v80; do
     [[ $(tail -n 2 "$BITSTREAM_TEST_LOG" | grep -Fc -- "-a $board_config/config_hwdb.yaml -r $board_config/config_build_recipes.yaml") == 2 ]]
 done
 
+# Host checks run over SSH. This stand-in runs the probe locally with simulated host tools.
+host="$work/host"
+mkdir -p "$work/ssh-bin" "$host/bin" "$host/home" "$host/scripts"
+printf 'export PATH="%s/bin:$PATH"\n' "$host" > "$host/home/.bash_profile"
+cat > "$work/ssh-bin/ssh" <<'EOF'
+#!/bin/bash
+[[ ! -e $BITSTREAM_TEST_HOST/unreachable ]] || exit 255
+HOME=$BITSTREAM_TEST_HOST/home exec bash -c "${!#}"
+EOF
+printf '#!/bin/bash\ncat "$BITSTREAM_TEST_HOST/lspci"\n' > "$host/bin/lspci"
+printf '#!/bin/bash\ncat "$BITSTREAM_TEST_HOST/lsmod"\n' > "$host/bin/lsmod"
+printf '#!/bin/bash\n[[ -e $BITSTREAM_TEST_HOST/xdma ]] || exit 1\nif [[ $1 == -p ]]; then echo "poll_mode:Set 1"; else echo /lib/modules/test/xdma.ko; fi\n' > "$host/bin/modinfo"
+printf '#!/bin/bash\n[[ $1 != /lib/modules/* ]]\n' > "$host/bin/find"
+printf '#!/bin/bash\necho "vivado v$(cat "$BITSTREAM_TEST_HOST/vivado") (64-bit)"\n' > "$host/bin/vivado"
+printf '#!/bin/bash\n' > "$host/bin/hw_server"
+cat > "$host/bin/sha256sum" <<'EOF'
+#!/bin/bash
+for path; do
+    installed="$BITSTREAM_TEST_HOST/scripts/${path##*/}"
+    [[ ! -f $installed ]] || printf '%s  %s\n' "$(/usr/bin/env -i /usr/bin/sha256sum < "$installed" | cut -d' ' -f1)" "$path"
+done
+EOF
+chmod +x "$work/ssh-bin/ssh" "$host/bin/"*
+export BITSTREAM_TEST_HOST="$host"
+
+reset_host() {
+    local board=$1 manager="$work/manager-$1"
+    rm -f "$host/scripts/"* "$host/unreachable"
+    cp "$manager/platforms/xilinx_alveo_$board/scripts/"* "$manager/deploy/sudo-scripts/"* "$host/scripts/"
+    printf '05:00.0 0700: 10ee:903f\n0000:41:00.0 0580: 10ee:903f\n' > "$host/lspci"
+    printf 'Module Size Used by\n' > "$host/lsmod"
+    touch "$host/xdma"
+    if [[ $board == v80 ]]; then
+        printf '2025.1' > "$host/vivado"
+        printf '[{"uid":"a","device":"xcv80_1","bdf":"41:00.0"}]\n' > "$host/fpga-db.json"
+    else
+        printf '2021.1' > "$host/vivado"
+        printf '[{"uid":"b","device":"xcu250_0","bdf":"05:00.0"}]\n' > "$host/fpga-db.json"
+    fi
+}
+
+check_fpga() { (cd "$workspace" && PATH="$work/ssh-bin:$PATH" "$truss" --profile "firesim-$1" check-fpga) > "$work/check.log" 2>&1; }
+
+# Expects the check to fail with a message, and run or build to stop before starting FireSim.
+expect_blocked() {
+    local board=$1 message=$2 before after
+    shift 2
+    if check_fpga "$board"; then cat "$work/check.log"; exit 1; fi
+    grep -F "$message" "$work/check.log"
+    before=$(wc -l < "$BITSTREAM_TEST_LOG")
+    if (cd "$workspace" && PATH="$work/ssh-bin:$PATH" "$truss" --profile "firesim-$board" "$@") > "$work/blocked.log" 2>&1; then exit 1; fi
+    grep -F "$message" "$work/blocked.log"
+    after=$(wc -l < "$BITSTREAM_TEST_LOG")
+    [[ $before == "$after" ]]
+}
+
+for board in u250 v80; do
+    board_manager="$work/manager-$board"
+    board_config="$workspace/config/firesim/$board"
+    platform_dir="$board_manager/platforms/xilinx_alveo_$board"
+    mkdir -p "$platform_dir/scripts" "$platform_dir/cl_firesim/scripts/implementation_idr_ml" "$board_manager/deploy/sudo-scripts"
+    printf 'program %s\n' "$board" > "$platform_dir/scripts/firesim-fpga-util.py"
+    for name in change-pcie-perms chmod-xdma-perm load-xdma-module remove-xdma-module; do
+        printf '%s\n' "$name" > "$board_manager/deploy/sudo-scripts/firesim-$name"
+    done
+    if [[ $board == v80 ]]; then
+        printf 'permissions\n' > "$platform_dir/scripts/firesim-v80-change-pcie-perms"
+        touch "$platform_dir/cl_firesim/scripts/implementation_idr_ml/2025.1.tcl"
+    else
+        touch "$platform_dir/cl_firesim/scripts/implementation_idr_ml/"{2021.1,2023.1}.tcl
+    fi
+    cat > "$board_manager/deploy/farm.yaml" <<EOF
+run_farm_type: ExternallyProvisioned
+args:
+    default_platform: XilinxAlveo${board^^}InstanceDeployManager
+    default_fpga_db: /missing.json
+    run_farm_hosts_to_use:
+        - localhost: one_fpga
+    run_farm_host_specs:
+        - one_fpga: {num_fpgas: 1, num_metasims: 0, override_fpga_db: $host/fpga-db.json}
+EOF
+    printf 'build_farm_type: ExternallyProvisioned\nargs:\n    build_farm_hosts: [localhost]\n' > "$board_manager/deploy/build-farm.yaml"
+    printf 'build_farm:\n    base_recipe: build-farm.yaml\nbuilds_to_run: [rocket]\n' > "$board_config/config_build.yaml"
+    printf 'rocket:\n    PLATFORM: xilinx_alveo_%s\n' "$board" > "$board_config/config_build_recipes.yaml"
+
+    # Healthy hosts pass, and Truss issues the same FireSim commands as with the checks off.
+    reset_host "$board"
+    before=$(wc -l < "$BITSTREAM_TEST_LOG")
+    check_fpga "$board" || { cat "$work/check.log"; exit 1; }
+    if grep -E 'warning|FAILED' "$work/check.log"; then exit 1; fi
+    [[ $(wc -l < "$BITSTREAM_TEST_LOG") == "$before" ]]
+    for setting in on off; do
+        cp "$workspace/.truss/local/firesim-$board.properties" "$work/profile.backup"
+        printf 'firesim.hostCheck=%s\n' "$setting" >> "$workspace/.truss/local/firesim-$board.properties"
+        for arguments in 'build' 'run workload files/test.json'; do
+            read -r command workload <<< "$arguments"
+            (cd "$workspace" && PATH="$work/ssh-bin:$PATH" "$truss" --profile "firesim-$board" "$command" ${workload:+"$workload"}) > "$work/$setting.log" 2>&1
+        done
+        tail -n 3 "$BITSTREAM_TEST_LOG" | sed -E 's/truss-[^ ]*/RUN/g' > "$work/$setting.commands"
+        cp "$work/profile.backup" "$workspace/.truss/local/firesim-$board.properties"
+    done
+    grep -Fx "buildbitstream -b $board_config/config_build.yaml -r $board_config/config_build_recipes.yaml" "$work/on.commands"
+    cmp "$work/on.commands" "$work/off.commands"
+    if grep -F 'run host' "$work/off.log"; then exit 1; fi
+
+    printf 'changed\n' >> "$host/scripts/firesim-fpga-util.py"
+    expect_blocked "$board" "firesim-fpga-util.py differs from this manager's copy" run 'workload files/test.json'
+    reset_host "$board"
+    printf 'not json' > "$host/fpga-db.json"
+    expect_blocked "$board" 'is missing or invalid' run 'workload files/test.json'
+    reset_host "$board"
+    printf '[{"bdf":"05:00.0"},{"bdf":"41:00.0"}]' > "$host/fpga-db.json"
+    expect_blocked "$board" 'lists another board type' run 'workload files/test.json'
+
+    # An unreachable host fails the explicit check but does not block FireSim's own connection.
+    reset_host "$board"
+    touch "$host/unreachable"
+    if check_fpga "$board"; then exit 1; fi
+    grep -F 'Could not inspect this host over SSH' "$work/check.log"
+    (cd "$workspace" && PATH="$work/ssh-bin:$PATH" "$truss" --profile "firesim-$board" run 'workload files/test.json') > /dev/null 2>&1
+done
+
+reset_host u250
+rm "$host/xdma"
+expect_blocked u250 'No XDMA module is installed for the running kernel' run 'workload files/test.json'
+reset_host u250
+printf '2025.1' > "$host/vivado"
+check_fpga u250
+grep -F 'warning  Vivado 2025.1 is on PATH' "$work/check.log"
+
+reset_host v80
+rm "$host/xdma"
+check_fpga v80
+printf 'ami 1 0\n' >> "$host/lsmod"
+check_fpga v80
+grep -F "AMD's ami driver is loaded" "$work/check.log"
+printf '41:00.0 1200: 10ee:50b4\n' > "$host/lspci"
+expect_blocked v80 'No V80 is running a FireSim image' run 'workload files/test.json'
+reset_host v80
+printf '2021.1' > "$host/vivado"
+expect_blocked v80 'FireSim supports timing recovery for this board with 2025.1' build
+
 mkdir "$work/bin"
 ln -s "$(command -v make)" "$work/bin/make"
 ln -s "$(type -P printf)" "$work/bin/printf"
