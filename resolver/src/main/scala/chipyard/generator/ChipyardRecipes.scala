@@ -24,6 +24,8 @@ object ChipyardRecipes {
       "pmu" -> RecipeProject("generators/pmu", Vector("cde", "rocket-chip")),
       "cde" -> RecipeProject("tools/cde"),
       "firesim" -> RecipeProject("sims/firesim", sbtProject = Some("midas_target_utils")),
+      // FireSim's target-side bridge API, for members that define a bridge.
+      "firesim-lib" -> RecipeProject("sims/firesim", Vector("firesim"), sbtProject = Some("firesim_lib")),
       "gemmini" -> RecipeProject("generators/gemmini", Vector("rocket-chip"))
     ),
     buildSubmodules = Vector(

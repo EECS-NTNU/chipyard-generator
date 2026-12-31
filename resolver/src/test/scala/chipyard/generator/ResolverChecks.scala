@@ -158,6 +158,13 @@ object ResolverChecks {
     val direct = cache.withSubmodules(cache.get(platformSource))
     assert(direct.submodules == platformGit(platformGraph).submodules)
 
+    println("Offers FireSim's bridge library from the same pinned source as its annotations.")
+    val chipyardProjects = ChipyardRecipes.forCommit("a7946ede9bd625204435715dc40c750e2f8a251f").projects
+    val bridgeLibrary = chipyardProjects("firesim-lib")
+    assert(bridgeLibrary.sbtProject.contains("firesim_lib"))
+    assert(bridgeLibrary.dependencies == Vector("firesim"))
+    assert(bridgeLibrary.submodule == chipyardProjects("firesim").submodule)
+
     println("Rejects a toolchain version that conflicts with the platform recipe.")
     expect("Toolchain conflict for scala") {
       resolver.resolve(workspace, Nil, Some(recipe), Map("scala" -> "wrong"))
