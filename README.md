@@ -137,6 +137,7 @@ Attach executable scripts with `hooks.<command>.pre`, `hooks.<command>.post`, an
 - [Replace a BOOM branch target buffer](docs/truss-btb.md) builds and compares stock and custom systems.
 - [Write a hardware fixture](docs/fixtures.md) covers baselines, adapters, and checks.
 - [Build target software](docs/target-software.md) covers Linux images, applications, and bare-metal programs.
+- [Trace a core with TraceDoctor](docs/tracedoctor.md) adds the TraceDoctor FireSim bridge as a pinned dependency.
 - [Use the Rocket reference build](reference/chipyard-rocket/README.md) covers the pinned toolchain.
 
 ## Develop this repository
